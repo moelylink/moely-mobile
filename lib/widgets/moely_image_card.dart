@@ -48,7 +48,10 @@ class MoelyImageCard extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => ImageDetailScreen(image: image),
+                      builder: (context) => ImageDetailScreen(
+                        image: image,
+                        heroPrefix: heroPrefix,
+                      ),
                     ),
                   );
                 },

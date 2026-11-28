@@ -1,7 +1,11 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:http/io_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../firebase_options.dart';
 import 'user_agent_service.dart';
 import 'settings_service.dart';
 import 'kanban_service.dart';
@@ -37,6 +41,7 @@ class AppBootstrapService {
         AppSettings.instance.init().catchError((e) {
           debugPrint('[AppBootstrapService] AppSettings init error: $e');
         }),
+        _initFirebase(),
         _initSupabase(supabaseHttpClient),
       ]);
 
@@ -70,6 +75,38 @@ class AppBootstrapService {
       );
     } catch (e) {
       debugPrint('[AppBootstrapService] Supabase init error: $e');
+    }
+  }
+
+  /// Initialize Firebase Core, Analytics, and Crashlytics on supported platforms.
+  static Future<void> _initFirebase() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true);
+      await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+        !kDebugMode,
+      );
+
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = (FlutterErrorDetails details) {
+        previousOnError?.call(details);
+        if (!kDebugMode) {
+          FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+        }
+      };
+
+      final previousPlatformOnError = PlatformDispatcher.instance.onError;
+      PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+        if (!kDebugMode) {
+          FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        }
+        return previousPlatformOnError?.call(error, stack) ?? false;
+      };
+    } catch (e) {
+      debugPrint('[AppBootstrapService] Firebase init error: $e');
     }
   }
 }

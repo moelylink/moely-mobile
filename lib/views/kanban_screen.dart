@@ -2006,6 +2006,44 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
   }
 
   void _showHelpDialog(BuildContext context, ThemeData theme) {
+    const helpItems = [
+      (
+        icon: '🏠',
+        title: '场景点击切换',
+        desc: '直接点击小屋中的床铺、书桌或客厅，即可让萌哩「去睡觉」、「去学习」或「去玩耍」！',
+      ),
+      (
+        icon: '🥣',
+        title: '干饭升级',
+        desc: '倒入 100g 饲料需要吃 1 小时。吃完增加经验升级！等级越高，学习与工作速度越快！',
+      ),
+      (
+        icon: '📝',
+        title: '书桌学习',
+        desc: '点击一楼书桌开启学习模式。每 2 小时消耗 50g 饲料，收获 1 颗星星 ⭐（受等级加速！）。',
+      ),
+      (
+        icon: '💤',
+        title: '床铺睡觉',
+        desc: '点击二楼床铺去睡觉。仅在晚上开放（20:00~06:00），到了早上会自动醒来。无需消耗饲料，每 6 小时自动产出 1 颗星星 ⭐。',
+      ),
+      (
+        icon: '⭐',
+        title: '星星兑换',
+        desc: '收获的星星可在良品铺兑换加速卡、加饭卡，或在衣帽间兑换限定专属皮肤装扮！',
+      ),
+      (
+        icon: '❤️',
+        title: '抚摸互动',
+        desc: '点击萌哩摸摸头增进感情，每天摸头最多可获得 10 点经验值！',
+      ),
+      (
+        icon: '📱',
+        title: '桌面小组件',
+        desc: '可将萌哩添加到手机桌面，随时互动看护！',
+      ),
+    ];
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -2013,15 +2051,48 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         insetPadding: _dialogInsetPadding,
         title: const Text('如何玩转萌哩小屋？', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text(
-          '1. 🏠 **场景点击切换**：直接点击小屋中的床铺、书桌或客厅，即可让萌哩「去睡觉」、「去学习」或「去玩耍」！\n'
-          '2. 🥣 **干饭升级**：倒入 100g 饲料需要吃 1 小时。吃完增加经验升级！等级越高，学习与工作速度越快！\n'
-          '3. 📝 **书桌学习**：点击一楼书桌开启学习模式。每 2 小时消耗 50g 饲料，收获 1 颗星星 ⭐（受等级加速！）。\n'
-          '4. 💤 **床铺睡觉**：点击二楼床铺去睡觉。仅在晚上开放（20:00~06:00），到了早上会自动醒来。无需消耗饲料，每 6 小时自动产出 1 颗星星 ⭐。\n'
-          '5. ⭐ **星星兑换**：收获的星星可在良品铺兑换加速卡、加饭卡，或在衣帽间兑换限定专属皮肤装扮！\n'
-          '6. ❤️ **抚摸互动**：点击萌哩摸摸头增进感情，每天摸头最多可获得 10 点经验值！\n'
-          '7. 📱 **桌面小组件**：可将萌哩添加到手机桌面，随时互动看护！',
-          style: TextStyle(height: 1.6),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: List.generate(helpItems.length, (index) {
+              final item = helpItems[index];
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == helpItems.length - 1 ? 0 : 10,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${index + 1}. ${item.icon} ',
+                      style: const TextStyle(height: 1.5),
+                    ),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          style: TextStyle(
+                            height: 1.5,
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '${item.title}：',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            TextSpan(text: item.desc),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ),
         ),
         actions: [
           FilledButton(
@@ -2813,21 +2884,21 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         'name': '猫猫虫 Capoo',
         'cost': 0,
         'desc': '人见人爱的猫猫虫，爱吃肉！',
-        'icon': '🐱',
+        'thumbnail': 'assets/pet/capoo/play.webp',
       },
       {
         'id': 'siamese',
         'name': '优雅暹罗猫',
         'cost': 4,
         'desc': '高贵优雅的糊脸小暹罗，粘人好动！',
-        'icon': '😺',
+        'thumbnail': 'assets/pet/siamese/play.webp',
       },
       {
         'id': 'salary',
         'name': '月薪喵',
         'cost': 5,
         'desc': '打工人的月薪喵，疯狂赚喵粮！',
-        'icon': '💰',
+        'thumbnail': 'assets/pet/salary/play.webp',
       },
     ];
 
@@ -2873,7 +2944,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     final name = skin['name'] as String;
                     final cost = skin['cost'] as int;
                     final desc = skin['desc'] as String;
-                    final iconStr = skin['icon'] as String;
+                    final thumbnailPath = skin['thumbnail'] as String;
                     
                     final isUnlocked = service.unlockedSkins.contains(id);
                     final isActive = service.currentSkin == id;
@@ -2928,14 +2999,33 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Container(
-                        width: 44,
-                        height: 44,
+                        width: 48,
+                        height: 48,
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
                           color: isDark ? const Color(0xFF1E293B) : Colors.purple.shade50,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isActive
+                                ? Colors.purpleAccent.withValues(alpha: 0.7)
+                                : (isDark
+                                    ? Colors.white10
+                                    : Colors.purple.withValues(alpha: 0.12)),
+                            width: isActive ? 1.5 : 1,
+                          ),
                         ),
-                        alignment: Alignment.center,
-                        child: Text(iconStr, style: const TextStyle(fontSize: 24)),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.asset(
+                            thumbnailPath,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) => Icon(
+                              Icons.pets_rounded,
+                              color: isDark ? Colors.white54 : Colors.purple.shade300,
+                              size: 22,
+                            ),
+                          ),
+                        ),
                       ),
                       title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                       subtitle: Text(desc, style: const TextStyle(fontSize: 11, color: Colors.grey)),

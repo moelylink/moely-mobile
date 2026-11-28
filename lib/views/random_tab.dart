@@ -9,6 +9,8 @@ import '../widgets/moely_image_card.dart';
 import '../widgets/moely_waterfall_view.dart';
 
 class RandomTab extends StatefulWidget {
+  static final GlobalKey shuffleBtnKey = GlobalKey();
+
   const RandomTab({super.key});
 
   @override
@@ -97,6 +99,7 @@ class _RandomTabState extends State<RandomTab> with AutomaticKeepAliveClientMixi
         backgroundColor: Colors.transparent,
         actions: [
           IconButton(
+            key: RandomTab.shuffleBtnKey,
             icon: Icon(Icons.shuffle_rounded, color: theme.colorScheme.primary),
             onPressed: _fetchRandomImages,
           ),

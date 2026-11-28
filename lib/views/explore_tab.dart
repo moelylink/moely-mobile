@@ -8,6 +8,7 @@ import '../utils/search_history_helper.dart';
 
 class ExploreTab extends StatefulWidget {
   static final GlobalKey searchBarKey = GlobalKey();
+  static final GlobalKey modulesKey = GlobalKey();
 
   const ExploreTab({super.key});
 
@@ -104,20 +105,17 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
               Container(
                 key: ExploreTab.searchBarKey,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(20.0),
-                  boxShadow: [
-                    BoxShadow(
-                      color: theme.colorScheme.shadow.withValues(alpha: 0.06),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  border: Border.all(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                  ),
                 ),
                 child: TextField(
                   controller: _searchController,
                   onSubmitted: _handleSearch,
                   textInputAction: TextInputAction.search,
+                  textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
                     hintText: '搜索插画、画师、标签...',
                     hintStyle: TextStyle(
@@ -167,13 +165,17 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
               ),
               const SizedBox(height: 12.0),
 
-              // Pixiv Categories Card
+              Column(
+                key: ExploreTab.modulesKey,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Pixiv Categories Card
               _buildCategoryCard(
                 title: 'Pixiv 分类',
                 subtitle: '浏览精心编排的 Pixiv 优质插画集',
                 icon: const FaIcon(
                   FontAwesomeIcons.pixiv,
-                  size: 24,
+                  size: 32,
                   color: Colors.white,
                 ),
                 startColor: const Color(0xFF0052D4),
@@ -199,7 +201,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                 subtitle: '跟随推特画师足迹，品味先锋画风',
                 icon: const FaIcon(
                   FontAwesomeIcons.squareTwitter,
-                  size: 24,
+                  size: 32,
                   color: Colors.white,
                 ),
                 startColor: const Color(0xFF1c92d2),
@@ -225,7 +227,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                 subtitle: '从错综复杂的二次元属性云端发现美好',
                 icon: const Icon(
                   Icons.cloud_circle_rounded,
-                  size: 26,
+                  size: 34,
                   color: Colors.white,
                 ),
                 startColor: const Color(0xFF10B981),
@@ -248,7 +250,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                 subtitle: '汇聚 Pixiv 与 Twitter 知名画师及其收录作品',
                 icon: const Icon(
                   Icons.palette_rounded,
-                  size: 26,
+                  size: 34,
                   color: Colors.white,
                 ),
                 startColor: const Color(0xFF8A2387),
@@ -262,6 +264,8 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                     ),
                   );
                 },
+              ),
+                ],
               ),
             ],
           ),
@@ -316,13 +320,9 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
             child: Row(
               children: [
                 // Icon Section
-                Container(
-                  padding: const EdgeInsets.all(9.0),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: icon,
+                SizedBox(
+                  width: 40,
+                  child: Center(child: icon),
                 ),
                 const SizedBox(width: 14.0),
                 

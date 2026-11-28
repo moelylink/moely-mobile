@@ -11,6 +11,8 @@ import '../widgets/moely_waterfall_view.dart';
 
 class LatestTab extends StatefulWidget {
   static final GlobalKey<LatestTabState> latestTabKey = GlobalKey<LatestTabState>();
+  static final GlobalKey refreshBtnKey = GlobalKey();
+  static final GlobalKey paginationPillKey = GlobalKey();
   static int initialPage = 1;
 
   LatestTab() : super(key: latestTabKey);
@@ -89,6 +91,13 @@ class LatestTabState extends State<LatestTab> with AutomaticKeepAliveClientMixin
     _fetchLatestImages();
   }
 
+  MoelyImage? get firstSampleImage {
+    for (final item in _images) {
+      if (item is MoelyImage) return item;
+    }
+    return null;
+  }
+
   Future<void> _fetchLatestImages() async {
     setState(() {
       _isLoading = true;
@@ -146,6 +155,7 @@ class LatestTabState extends State<LatestTab> with AutomaticKeepAliveClientMixin
         backgroundColor: Colors.transparent,
         actions: [
           IconButton(
+            key: LatestTab.refreshBtnKey,
             icon: Icon(Icons.refresh_rounded, color: theme.colorScheme.primary),
             onPressed: _fetchLatestImages,
           ),
@@ -153,6 +163,7 @@ class LatestTabState extends State<LatestTab> with AutomaticKeepAliveClientMixin
       ),
       body: MoelyWaterfallView(
         isRootTab: true,
+        paginationPillKey: LatestTab.paginationPillKey,
         itemCount: _images.length,
         itemBuilder: (context, index) {
           final item = _images[index];

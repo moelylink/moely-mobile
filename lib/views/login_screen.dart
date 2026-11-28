@@ -15,6 +15,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
+  final ValueNotifier<double> _loginFactor = ValueNotifier<double>(0.0);
+  bool _initializedPage = false;
 
   @override
   void initState() {
@@ -23,7 +25,17 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedPage) {
+      _initializedPage = true;
+      _loginFactor.value = Navigator.canPop(context) ? 1.0 : 0.0;
+    }
+  }
+
+  @override
   void dispose() {
+    _loginFactor.dispose();
     AuthService.instance.removeListener(_onAuthStateChanged);
     super.dispose();
   }
@@ -70,22 +82,52 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final baseColor = isDark ? Colors.black : Colors.white;
+    final introColors = [
+      theme.colorScheme.primary.withValues(alpha: isDark ? 0.24 : 0.16),
+      baseColor,
+      baseColor,
+    ];
+    final loginColors = [
+      Color.alphaBlend(
+        theme.colorScheme.primaryContainer.withValues(alpha: isDark ? 0.55 : 0.65),
+        theme.colorScheme.surface,
+      ),
+      Color.alphaBlend(
+        theme.colorScheme.primaryContainer.withValues(alpha: isDark ? 0.35 : 0.42),
+        theme.colorScheme.surface,
+      ),
+      Color.alphaBlend(
+        theme.colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.16),
+        theme.colorScheme.surface,
+      ),
+    ];
 
     return Scaffold(
+      backgroundColor: baseColor,
       body: Stack(
         children: [
-          // 1. Sleek Gradient Theme Background
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
-                  theme.colorScheme.surface,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
+          // 1. Dynamic background: black/white with extended top theme gradient on intro pages,
+          //    full theme-colored gradient on the login page
+          ValueListenableBuilder<double>(
+            valueListenable: _loginFactor,
+            builder: (context, t, _) {
+              return Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color.lerp(introColors[0], loginColors[0], t)!,
+                      Color.lerp(introColors[1], loginColors[1], t)!,
+                      Color.lerp(introColors[2], loginColors[2], t)!,
+                    ],
+                    stops: const [0.0, 0.48, 1.0],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                ),
+              );
+            },
           ),
           
           // 1. Feature Intro Carousel with Login Screen on the rightmost page
@@ -93,6 +135,12 @@ class _LoginScreenState extends State<LoginScreen> {
             child: FeatureIntroCarousel(
               initialPage: Navigator.canPop(context) ? 7 : 0,
               loginPage: _buildLoginPage(theme),
+              onPageProgress: (page) {
+                final t = (page - 6.0).clamp(0.0, 1.0);
+                if (_loginFactor.value != t) {
+                  _loginFactor.value = t;
+                }
+              },
             ),
           ),
 

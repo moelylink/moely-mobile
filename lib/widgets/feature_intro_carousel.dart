@@ -8,11 +8,13 @@ import '../services/settings_service.dart';
 class FeatureIntroCarousel extends StatefulWidget {
   final Widget loginPage;
   final int initialPage;
+  final ValueChanged<double>? onPageProgress;
 
   const FeatureIntroCarousel({
     super.key,
     required this.loginPage,
     this.initialPage = 0,
+    this.onPageProgress,
   });
 
   @override
@@ -46,9 +48,11 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
     _pageController = PageController(initialPage: safeInitial)
       ..addListener(() {
         if (_pageController.hasClients && _pageController.page != null) {
+          final page = _pageController.page!.clamp(0.0, _totalPages - 1.0);
           setState(() {
-            _currentPage = _pageController.page!.clamp(0.0, _totalPages - 1.0);
+            _currentPage = page;
           });
+          widget.onPageProgress?.call(page);
         }
       });
     _ambientController = AnimationController(
@@ -483,7 +487,7 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
       title: '瀑布流美图浏览',
       buildSpans: (theme) => [
         const TextSpan(text: '支持 '),
-        _bold(theme, '最新上架'),
+        _bold(theme, '最近更新'),
         const TextSpan(text: '、'),
         _bold(theme, '随机发现'),
         const TextSpan(text: ' 与 '),
@@ -497,7 +501,7 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
       title: '多维度搜索筛选',
       buildSpans: (theme) => [
         const TextSpan(text: '支持 '),
-        _bold(theme, 'Pixiv 分类'),
+        _bold(theme, '按来源分类'),
         const TextSpan(text: '、'),
         _bold(theme, '热门标签'),
         const TextSpan(text: '、'),

@@ -10,6 +10,7 @@ import 'my_widgets_screen.dart';
 import 'kanban_screen.dart';
 
 class MineTab extends StatefulWidget {
+  static final GlobalKey cloudFavoritesCardKey = GlobalKey();
   static final GlobalKey localServicesCardKey = GlobalKey();
 
   const MineTab({super.key});
@@ -165,6 +166,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
               // Button actions grid / unified card
               _buildSectionHeader(theme, '个人云端与收藏'),
               Card(
+                key: MineTab.cloudFavoritesCardKey,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
                 ),

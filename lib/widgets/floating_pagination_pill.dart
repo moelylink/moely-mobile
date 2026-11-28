@@ -10,6 +10,7 @@ class FloatingPaginationPill extends StatelessWidget {
   final double bottomOffset;
   final bool isLoading;
   final bool hasError;
+  final Key? pillKey;
 
   const FloatingPaginationPill({
     super.key,
@@ -20,6 +21,7 @@ class FloatingPaginationPill extends StatelessWidget {
     this.bottomOffset = 24.0,
     this.isLoading = false,
     this.hasError = false,
+    this.pillKey,
   });
 
   void _showPageJumpDialog(BuildContext context) {
@@ -155,6 +157,7 @@ class FloatingPaginationPill extends StatelessWidget {
               right: 24.0,
               child: Center(
                 child: Material(
+                  key: pillKey,
                   elevation: 8,
                   shadowColor: Colors.black.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(30.0),

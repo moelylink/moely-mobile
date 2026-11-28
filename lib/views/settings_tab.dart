@@ -19,6 +19,8 @@ import 'package:file_picker/file_picker.dart';
 import '../services/update_service.dart';
 
 class SettingsTab extends StatefulWidget {
+  static final GlobalKey browsingSettingsCardKey = GlobalKey();
+
   const SettingsTab({super.key});
 
   @override
@@ -594,6 +596,7 @@ class _SettingsTabState extends State<SettingsTab>
               // Section 1: Themes & Colors
               _buildSectionHeader(theme, '主题和外观'),
               Card(
+                key: SettingsTab.browsingSettingsCardKey,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
                 ),

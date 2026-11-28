@@ -28,12 +28,14 @@ class CoachMarkStep {
 class OnboardingCoachMarkOverlay extends StatefulWidget {
   final List<CoachMarkStep> steps;
   final Future<void> Function(int tabIndex) onSwitchTab;
+  final Future<void> Function(int stepIndex, CoachMarkStep step)? onPrepareStep;
   final VoidCallback onComplete;
 
   const OnboardingCoachMarkOverlay({
     super.key,
     required this.steps,
     required this.onSwitchTab,
+    this.onPrepareStep,
     required this.onComplete,
   });
 
@@ -82,15 +84,24 @@ class _OnboardingCoachMarkOverlayState extends State<OnboardingCoachMarkOverlay>
     });
 
     final step = widget.steps[index];
-    await widget.onSwitchTab(step.tabIndex);
+    if (widget.onPrepareStep != null) {
+      await widget.onPrepareStep!(index, step);
+    } else {
+      await widget.onSwitchTab(step.tabIndex);
+    }
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
 
-    // Ensure scrollable target widgets (e.g. MineTab cards) are scrolled into view before measuring
+    // Ensure vertical scrollable target widgets (e.g. MineTab cards) are scrolled into view
+    // before measuring, without ever scrolling a horizontal PageView.
     final targetCtx = step.targetKey.currentContext;
+    final scrollable = (targetCtx != null && targetCtx.mounted)
+        ? Scrollable.maybeOf(targetCtx)
+        : null;
     if (targetCtx != null &&
         targetCtx.mounted &&
-        Scrollable.maybeOf(targetCtx) != null) {
+        scrollable != null &&
+        axisDirectionToAxis(scrollable.axisDirection) == Axis.vertical) {
       await Scrollable.ensureVisible(
         targetCtx,
         duration: const Duration(milliseconds: 220),
@@ -119,8 +130,11 @@ class _OnboardingCoachMarkOverlayState extends State<OnboardingCoachMarkOverlay>
     if (ctx == null) return null;
     final renderObject = ctx.findRenderObject();
     if (renderObject is! RenderBox || !renderObject.hasSize) return null;
-    final ancestor = context.findRenderObject();
-    final offset = renderObject.localToGlobal(Offset.zero, ancestor: ancestor);
+    final globalOffset = renderObject.localToGlobal(Offset.zero);
+    final overlayBox = context.findRenderObject();
+    final offset = (overlayBox is RenderBox && overlayBox.hasSize)
+        ? overlayBox.globalToLocal(globalOffset)
+        : globalOffset;
     final raw = offset & renderObject.size;
     return Rect.fromLTRB(
       raw.left - padding.left,
@@ -216,22 +230,29 @@ class _OnboardingCoachMarkOverlayState extends State<OnboardingCoachMarkOverlay>
 
     double? topPos;
     double? bottomPos;
+    bool effectiveShowBelow = showBelow;
 
     if (targetRect == null) {
       bottomPos = safeBottom + 80;
-    } else if (showBelow) {
-      topPos = math.min(targetRect.bottom + 16, screenHeight - 240);
     } else {
-      bottomPos = math.max(
-        safeBottom,
-        screenHeight - targetRect.top + 16,
-      );
+      final spaceAbove = targetRect.top - safeTop;
+      final spaceBelow = (screenHeight - safeBottom) - targetRect.bottom;
+      effectiveShowBelow = spaceBelow >= spaceAbove;
+
+      if (spaceBelow < 180 && spaceAbove < 180) {
+        // Target covers most of the viewport: anchor cleanly at bottom safe area
+        bottomPos = safeBottom + 16;
+      } else if (effectiveShowBelow) {
+        topPos = (targetRect.bottom + 16).clamp(safeTop, screenHeight - safeBottom - 220);
+      } else {
+        bottomPos = (screenHeight - targetRect.top + 16).clamp(safeBottom, screenHeight - safeTop - 220);
+      }
     }
 
     return Positioned(
       left: 20,
       right: 20,
-      top: topPos != null ? math.max(safeTop, topPos) : null,
+      top: topPos,
       bottom: bottomPos,
       child: TweenAnimationBuilder<double>(
         key: ValueKey(_currentIndex),
@@ -242,7 +263,7 @@ class _OnboardingCoachMarkOverlayState extends State<OnboardingCoachMarkOverlay>
           return Opacity(
             opacity: value,
             child: Transform.translate(
-              offset: Offset(0, (1 - value) * (showBelow ? -10 : 10)),
+              offset: Offset(0, (1 - value) * (effectiveShowBelow ? -10 : 10)),
               child: child,
             ),
           );

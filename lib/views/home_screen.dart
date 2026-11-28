@@ -8,6 +8,8 @@ import 'random_tab.dart';
 import 'explore_tab.dart';
 import 'settings_tab.dart';
 import 'mine_tab.dart';
+import 'image_detail_screen.dart';
+import '../models/image_item.dart';
 import '../services/update_service.dart';
 import '../services/url_handler_service.dart';
 import '../services/widget_service.dart';
@@ -38,7 +40,8 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
 
   final List<GlobalKey> _tabKeys = List.generate(5, (_) => GlobalKey());
   final List<GlobalKey> _navItemKeys = List.generate(5, (_) => GlobalKey());
-  bool _showOnboardingTour = false;
+  OverlayEntry? _onboardingOverlayEntry;
+  bool _isDetailTourOpen = false;
   bool _pendingStartupChecks = false;
 
   late final List<Widget> _tabs = [
@@ -138,6 +141,26 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
     }
   }
 
+  Future<void> _jumpToTabForOnboarding(int index) async {
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _currentIndex = index;
+      _displayTabs = null;
+      _isAnimating = true;
+    });
+    _animatePillTo(index);
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(index);
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) {
+      setState(() {
+        _isAnimating = false;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -152,10 +175,8 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
       UrlHandlerService.handlePendingUrl(context);
       if (!AppSettings.instance.hasSeenOnboarding) {
         if (mounted) {
-          setState(() {
-            _showOnboardingTour = true;
-            _pendingStartupChecks = true;
-          });
+          _pendingStartupChecks = true;
+          startOnboardingTour();
         }
       } else {
         await _runStartupPermissionsAndChecks();
@@ -168,19 +189,202 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
     await _checkAndRequestShortcutPermission();
   }
 
+  List<CoachMarkStep> _buildOnboardingSteps() {
+    return [
+      CoachMarkStep(
+        tabIndex: 0,
+        targetKey: _navItemKeys[0],
+        icon: Icons.auto_awesome_rounded,
+        title: '最新美图瀑布流',
+        description: '实时浏览最新上架的二次元插画，卡片直接展示作品标题与画师名称。',
+        borderRadius: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      ),
+      CoachMarkStep(
+        tabIndex: 0,
+        targetKey: LatestTab.paginationPillKey,
+        fallbackKey: LatestTab.refreshBtnKey,
+        icon: Icons.refresh_rounded,
+        title: '底部分页胶囊',
+        description: '滑动浏览时底部会浮现分页胶囊，点击中间数字可输入指定页码直接跳页。',
+        borderRadius: 30,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 0,
+        targetKey: ImageDetailScreen.quickActionsKey,
+        fallbackKey: ImageDetailScreen.scrollBodyKey,
+        icon: Icons.wallpaper_rounded,
+        title: '收藏、下载与设为壁纸',
+        description: '图片右上角操作栏支持收藏、下载原图与一键设为桌面/锁屏壁纸；轻触图片可全屏浏览。',
+        borderRadius: 22,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 0,
+        targetKey: ImageDetailScreen.sourceBtnKey,
+        fallbackKey: ImageDetailScreen.scrollBodyKey,
+        icon: Icons.open_in_new_rounded,
+        title: '查看作品原帖来源',
+        description: '点击详情页右上角按钮，可直接打开该作品在 Pixiv 或 Twitter 的原始发布页面。',
+        borderRadius: 26,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 0,
+        targetKey: ImageDetailScreen.shareFabKey,
+        fallbackKey: ImageDetailScreen.scrollBodyKey,
+        icon: Icons.share_rounded,
+        title: '一键分享美图',
+        description: '点击右下角悬浮分享按钮，快速将喜爱的插画或作品链接分享给好友。',
+        borderRadius: 30,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 0,
+        targetKey: ImageDetailScreen.previewImageKey,
+        fallbackKey: ImageDetailScreen.scrollBodyKey,
+        icon: Icons.swap_vert_rounded,
+        title: '上下拖拽连续浏览',
+        description: '详情页底部上拉可随机加载下一张美图，顶部下拉可返回上一张，无需退出即可连续刷图。',
+        borderRadius: 20,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 1,
+        targetKey: ExploreTab.searchBarKey,
+        fallbackKey: _navItemKeys[1],
+        icon: Icons.search_rounded,
+        title: '关键词搜索与高级筛选',
+        description: '输入角色、作品、标签或画师名即可全局检索并记录历史。',
+        borderRadius: 20,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 1,
+        targetKey: ExploreTab.modulesKey,
+        fallbackKey: _navItemKeys[1],
+        icon: Icons.explore_rounded,
+        title: '四大图库发现入口',
+        description: '通过热门标签云与画师库精准找图；点击 Pixiv 或 Twitter 查看该来源的全部作品。',
+        borderRadius: 20,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 2,
+        targetKey: RandomTab.shuffleBtnKey,
+        fallbackKey: _navItemKeys[2],
+        icon: Icons.shuffle_rounded,
+        title: '随机洗牌发现宝藏',
+        description: '每次点击顶部打乱按钮或下拉刷新都会重新随机打乱全站图库，邂逅更多宝藏插画。',
+        borderRadius: 24,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 4,
+        targetKey: MineTab.cloudFavoritesCardKey,
+        fallbackKey: _navItemKeys[4],
+        icon: Icons.favorite_rounded,
+        title: '云端收藏与离线看图',
+        description: '收藏自动云端同步并离线缓存到本地；看过的作品会记录在「浏览历史」，数据仅保存在本地。',
+        borderRadius: 24,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 4,
+        targetKey: MineTab.localServicesCardKey,
+        fallbackKey: _navItemKeys[4],
+        icon: Icons.cabin_rounded,
+        title: '小组件与萌哩小屋',
+        description: '通过「我的小组件」把美图摆上桌面；进入「萌哩小屋」体验萌宠养成小游戏。',
+        borderRadius: 24,
+        padding: const EdgeInsets.all(6),
+      ),
+      CoachMarkStep(
+        tabIndex: 3,
+        targetKey: SettingsTab.browsingSettingsCardKey,
+        fallbackKey: _navItemKeys[3],
+        icon: Icons.settings_rounded,
+        title: '定制看图体验与重温引导',
+        description: '可自由切换无尽滚动/分页模式、瀑布流信息显示、标签自动翻译与缓存清理；在设置底部可随时重温本引导。',
+        borderRadius: 24,
+        padding: const EdgeInsets.all(6),
+      ),
+    ];
+  }
+
+  Future<void> _prepareOnboardingStep(int stepIndex, CoachMarkStep step) async {
+    final bool needsDetail = stepIndex >= 2 && stepIndex <= 5;
+    if (needsDetail) {
+      if (!_isDetailTourOpen && mounted) {
+        _isDetailTourOpen = true;
+        final sampleImage = LatestTab.latestTabKey.currentState?.firstSampleImage ??
+            MoelyImage(
+              id: '100000',
+              user: 'Moely',
+              category: 'Pixiv',
+              urls: '',
+            );
+        final route = PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 240),
+          reverseTransitionDuration: const Duration(milliseconds: 220),
+          pageBuilder: (_, _, _) => ImageDetailScreen(
+            image: sampleImage,
+            isOnboardingTour: true,
+          ),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: animation,
+            child: child,
+          ),
+        );
+        Navigator.of(context).push(route).then((_) {
+          _isDetailTourOpen = false;
+        });
+        await Future.delayed(const Duration(milliseconds: 280));
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      return;
+    }
+
+    if (_isDetailTourOpen && mounted) {
+      _isDetailTourOpen = false;
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+        await Future.delayed(const Duration(milliseconds: 260));
+      }
+    }
+    await _jumpToTabForOnboarding(step.tabIndex);
+  }
+
   void startOnboardingTour() {
-    if (!mounted) return;
-    setState(() {
-      _showOnboardingTour = true;
-    });
+    if (!mounted || _onboardingOverlayEntry != null) return;
+    final overlay = Navigator.of(context, rootNavigator: true).overlay;
+    if (overlay == null) return;
+
+    _onboardingOverlayEntry = OverlayEntry(
+      builder: (_) => Positioned.fill(
+        child: OnboardingCoachMarkOverlay(
+          steps: _buildOnboardingSteps(),
+          onSwitchTab: (index) => switchTab(index),
+          onPrepareStep: _prepareOnboardingStep,
+          onComplete: _finishOnboardingTour,
+        ),
+      ),
+    );
+    overlay.insert(_onboardingOverlayEntry!);
   }
 
   Future<void> _finishOnboardingTour() async {
     AppSettings.instance.setHasSeenOnboarding(true);
+    if (_isDetailTourOpen && mounted) {
+      _isDetailTourOpen = false;
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    }
+    _onboardingOverlayEntry?.remove();
+    _onboardingOverlayEntry = null;
     if (!mounted) return;
-    setState(() {
-      _showOnboardingTour = false;
-    });
     switchTab(0);
     if (_pendingStartupChecks) {
       _pendingStartupChecks = false;
@@ -190,6 +394,8 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
 
   @override
   void dispose() {
+    _onboardingOverlayEntry?.remove();
+    _onboardingOverlayEntry = null;
     _pillController.dispose();
     _pageController.dispose();
     super.dispose();
@@ -292,7 +498,9 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
           // Content Tab Layer
           PageView(
             controller: _pageController,
-            physics: _isAnimating ? const NeverScrollableScrollPhysics() : null,
+            physics: (_isAnimating || _onboardingOverlayEntry != null)
+                ? const NeverScrollableScrollPhysics()
+                : null,
             onPageChanged: (index) {
               if (!_isAnimating) {
                 setState(() {
@@ -312,64 +520,6 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
             bottom: 24.0,
             child: _buildFloatingBottomBar(theme),
           ),
-
-          // Real-UI Spotlight Coach-Mark Onboarding Tour
-          if (_showOnboardingTour)
-            Positioned.fill(
-              child: OnboardingCoachMarkOverlay(
-                steps: [
-                  CoachMarkStep(
-                    tabIndex: 0,
-                    targetKey: _navItemKeys[0],
-                    icon: Icons.auto_awesome_rounded,
-                    title: '最新美图瀑布流',
-                    description: '实时浏览最新上架的二次元插画，点击任意作品可查看高清原图、画师信息与相关推荐。',
-                    borderRadius: 28,
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  ),
-                  CoachMarkStep(
-                    tabIndex: 1,
-                    targetKey: ExploreTab.searchBarKey,
-                    fallbackKey: _navItemKeys[1],
-                    icon: Icons.explore_rounded,
-                    title: '多维搜索与灵感探索',
-                    description: '支持关键词、Pixiv 分类、热门标签与画师主页检索，快速找到心仪画风与作品。',
-                    borderRadius: 20,
-                    padding: const EdgeInsets.all(6),
-                  ),
-                  CoachMarkStep(
-                    tabIndex: 2,
-                    targetKey: _navItemKeys[2],
-                    icon: Icons.shuffle_rounded,
-                    title: '随机邂逅宝藏插画',
-                    description: '每次切换或刷新都会随机洗牌作品流；在图片详情页底部上拉也可继续探索随机美图。',
-                    borderRadius: 28,
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  ),
-                  CoachMarkStep(
-                    tabIndex: 3,
-                    targetKey: _navItemKeys[3],
-                    icon: Icons.settings_rounded,
-                    title: '个性主题与实用设置',
-                    description: '自由切换主题色、字体、无尽滚动模式与多引擎标签翻译，随时可在设置中重温本引导。',
-                    borderRadius: 28,
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  ),
-                  CoachMarkStep(
-                    tabIndex: 4,
-                    targetKey: MineTab.localServicesCardKey,
-                    fallbackKey: _navItemKeys[4],
-                    icon: Icons.cabin_rounded,
-                    title: '桌面小组件与萌哩小屋',
-                    description: '在这里管理原画下载、将精选美图摆上手机桌面小组件，或在萌哩小屋与桌面萌宠互动。',
-                    borderRadius: 24,
-                    padding: const EdgeInsets.all(6),
-                  ),
-                ],
-                onSwitchTab: (index) => switchTab(index),
-                onComplete: _finishOnboardingTour,
-              ),
-            ),
         ],
       ),
     );

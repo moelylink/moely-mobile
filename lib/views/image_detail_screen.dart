@@ -36,7 +36,15 @@ import 'login_screen.dart';
 import '../services/kanban_service.dart';
 
 class ImageDetailScreen extends StatefulWidget {
+  static final GlobalKey quickActionsKey = GlobalKey();
+  static final GlobalKey sourceBtnKey = GlobalKey();
+  static final GlobalKey shareFabKey = GlobalKey();
+  static final GlobalKey scrollBodyKey = GlobalKey();
+  static final GlobalKey previewImageKey = GlobalKey();
+
   final MoelyImage image;
+  final bool isOnboardingTour;
+  final String? heroPrefix;
   static List<MoelyImage>? _globalIndexList;
 
   /// Clear the in-memory global index list cache
@@ -44,7 +52,12 @@ class ImageDetailScreen extends StatefulWidget {
     _globalIndexList = null;
   }
 
-  const ImageDetailScreen({super.key, required this.image});
+  const ImageDetailScreen({
+    super.key,
+    required this.image,
+    this.isOnboardingTour = false,
+    this.heroPrefix,
+  });
 
   @override
   State<ImageDetailScreen> createState() => _ImageDetailScreenState();
@@ -72,11 +85,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
   // Overscroll scroll controller and tracking state
   final ScrollController _scrollController = ScrollController();
-  double _overscrollBottom = 0.0;
-  double _overscrollTop = 0.0;
-  double _maxOverscrollTop = 0.0;
-  double _maxOverscrollBottom = 0.0;
-  bool _isPointerDown = false;
+  final ValueNotifier<double> _overscrollBottomNotifier = ValueNotifier(0.0);
+  final ValueNotifier<double> _overscrollTopNotifier = ValueNotifier(0.0);
+  int? _activePointerId;
+  bool _isTransitioningImage = false;
   bool _hasPrevImage = false;
 
   // Preloading state and cached variables for instant transitions
@@ -134,58 +146,18 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       TweenSequenceItem(tween: Tween(begin: 1.4, end: 1.0), weight: 50),
     ]).animate(_heartController);
 
-    _scrollController.addListener(_onScroll);
     _checkHistoryStatus();
     _checkThumbnailCache();
-    _loadDetails();
+    if (!widget.isOnboardingTour || _currentImage.urls.isNotEmpty) {
+      _loadDetails();
+    } else {
+      _isLoadingDetails = false;
+    }
     _checkFavoriteStatus();
-    HistoryHelper.addToHistory(_currentImage.id, _currentImage.urls);
-    if (AppSettings.instance.enableOverscrollRandom) {
-      _preloadNextImage();
-    }
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-
-    final offset = _scrollController.offset;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-
-    // Detect overscroll at the bottom
-    if (AppSettings.instance.enableOverscrollRandom && offset > maxScroll) {
-      final overscroll = offset - maxScroll;
-      if (overscroll > _maxOverscrollBottom) {
-        _maxOverscrollBottom = overscroll;
-      }
-      if (overscroll != _overscrollBottom) {
-        setState(() {
-          _overscrollBottom = overscroll;
-        });
-      }
-    } else {
-      if (_overscrollBottom != 0.0) {
-        setState(() {
-          _overscrollBottom = 0.0;
-        });
-      }
-    }
-
-    // Detect overscroll at the top (only allowed when previous history exists)
-    if (_hasPrevImage && offset < 0) {
-      final overscroll = -offset;
-      if (overscroll > _maxOverscrollTop) {
-        _maxOverscrollTop = overscroll;
-      }
-      if (overscroll != _overscrollTop) {
-        setState(() {
-          _overscrollTop = overscroll;
-        });
-      }
-    } else {
-      if (_overscrollTop != 0.0) {
-        setState(() {
-          _overscrollTop = 0.0;
-        });
+    if (!widget.isOnboardingTour) {
+      HistoryHelper.addToHistory(_currentImage.id, _currentImage.urls);
+      if (AppSettings.instance.enableOverscrollRandom) {
+        _preloadNextImage();
       }
     }
   }
@@ -501,6 +473,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   }
 
   Future<void> _loadRandomImage() async {
+    if (_isTransitioningImage) return;
+    _isTransitioningImage = true;
     setState(() {
       _isLoadingDetails = true;
     });
@@ -512,6 +486,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
         await _pushToHistory(_currentImage);
 
+        _overscrollBottomNotifier.value = 0.0;
+        _overscrollTopNotifier.value = 0.0;
         setState(() {
           _currentImage = nextImage;
           _details = nextDetails;
@@ -522,10 +498,6 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
           _translatedTags = '';
           _translatedDescription = '';
           _actualTranslationEngine = '';
-          _overscrollBottom = 0.0;
-          _overscrollTop = 0.0;
-          _maxOverscrollBottom = 0.0;
-          _maxOverscrollTop = 0.0;
           _isThumbnailCached = false;
 
           _preloadedNextImage = null;
@@ -566,6 +538,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         _randomImageUrlsToEvict.add(_getHighResUrl(randomImage.urls));
       }
 
+      _overscrollBottomNotifier.value = 0.0;
+      _overscrollTopNotifier.value = 0.0;
       setState(() {
         _currentImage = randomImage;
         _details = null;
@@ -576,8 +550,6 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         _translatedTags = '';
         _translatedDescription = '';
         _actualTranslationEngine = '';
-        _overscrollBottom = 0.0;
-        _overscrollTop = 0.0;
         _isThumbnailCached = false;
       });
 
@@ -597,82 +569,80 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       setState(() {
         _isLoadingDetails = false;
       });
+    } finally {
+      _isTransitioningImage = false;
     }
   }
 
   Future<void> _loadPreviousImage() async {
+    if (_isTransitioningImage) return;
+    _isTransitioningImage = true;
     setState(() {
       _isLoadingDetails = true;
     });
 
-    final prevImage = await _popFromHistory();
-    if (prevImage != null) {
-      setState(() {
-        _currentImage = prevImage;
-        _details = null;
-        _isLoadingDetails = true;
-        _favoritedImageUrls.clear();
-        _isTranslating = false;
-        _isTranslated = false;
-        _translatedTags = '';
-        _translatedDescription = '';
-        _actualTranslationEngine = '';
-        _overscrollBottom = 0.0;
-        _overscrollTop = 0.0;
-        _isThumbnailCached = false;
-      });
+    try {
+      final prevImage = await _popFromHistory();
+      if (prevImage != null) {
+        _overscrollBottomNotifier.value = 0.0;
+        _overscrollTopNotifier.value = 0.0;
+        setState(() {
+          _currentImage = prevImage;
+          _details = null;
+          _isLoadingDetails = true;
+          _favoritedImageUrls.clear();
+          _isTranslating = false;
+          _isTranslated = false;
+          _translatedTags = '';
+          _translatedDescription = '';
+          _actualTranslationEngine = '';
+          _isThumbnailCached = false;
+        });
 
-      _checkThumbnailCache();
-      _checkFavoriteStatus();
-      HistoryHelper.addToHistory(prevImage.id, prevImage.urls);
+        _checkThumbnailCache();
+        _checkFavoriteStatus();
+        HistoryHelper.addToHistory(prevImage.id, prevImage.urls);
 
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0.0);
+        if (_scrollController.hasClients) {
+          _scrollController.jumpTo(0.0);
+        }
+
+        _checkHistoryStatus();
+        _loadDetails();
+        _preloadNextImage();
+      } else {
+        setState(() {
+          _isLoadingDetails = false;
+        });
       }
-
-      _checkHistoryStatus();
-      _loadDetails();
-      _preloadNextImage();
-    } else {
-      setState(() {
-        _isLoadingDetails = false;
-      });
+    } finally {
+      _isTransitioningImage = false;
     }
   }
 
   Future<void> _handleScrollRelease() async {
     const double threshold = 100.0;
-    final topOverscroll = math.max(_overscrollTop, _maxOverscrollTop);
-    final bottomOverscroll = math.max(_overscrollBottom, _maxOverscrollBottom);
+    final topOverscroll = _overscrollTopNotifier.value;
+    final bottomOverscroll = _overscrollBottomNotifier.value;
 
-    _maxOverscrollTop = 0.0;
-    _maxOverscrollBottom = 0.0;
+    _overscrollTopNotifier.value = 0.0;
+    _overscrollBottomNotifier.value = 0.0;
+
+    if (_isTransitioningImage) return;
 
     if (topOverscroll >= threshold && _hasPrevImage) {
-      setState(() {
-        _overscrollTop = 0.0;
-      });
       _loadPreviousImage();
     } else if (bottomOverscroll >= threshold &&
         AppSettings.instance.enableOverscrollRandom) {
-      setState(() {
-        _overscrollBottom = 0.0;
-      });
       _loadRandomImage();
-    } else {
-      if (_overscrollTop != 0.0 || _overscrollBottom != 0.0) {
-        setState(() {
-          _overscrollTop = 0.0;
-          _overscrollBottom = 0.0;
-        });
-      }
     }
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _overscrollBottomNotifier.dispose();
+    _overscrollTopNotifier.dispose();
     _heartController.dispose();
     _clearHistory();
 
@@ -1606,23 +1576,49 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       backgroundColor: theme.colorScheme.surface,
       body: Listener(
         onPointerDown: (event) {
-          _isPointerDown = true;
-          _maxOverscrollTop = 0.0;
-          _maxOverscrollBottom = 0.0;
+          _activePointerId ??= event.pointer;
+        },
+        onPointerMove: (event) {
+          if (event.pointer != _activePointerId ||
+              !_scrollController.hasClients ||
+              _isTransitioningImage) {
+            return;
+          }
+          final pos = _scrollController.position;
+          final dy = event.delta.dy;
+
+          if (_hasPrevImage &&
+              _overscrollBottomNotifier.value == 0.0 &&
+              (_overscrollTopNotifier.value > 0.0 ||
+                  (dy > 0 && pos.pixels <= pos.minScrollExtent + 1.0))) {
+            _overscrollTopNotifier.value =
+                (_overscrollTopNotifier.value + dy).clamp(0.0, 200.0);
+          } else if (AppSettings.instance.enableOverscrollRandom &&
+              _overscrollTopNotifier.value == 0.0 &&
+              (_overscrollBottomNotifier.value > 0.0 ||
+                  (dy < 0 && pos.pixels >= pos.maxScrollExtent - 1.0))) {
+            _overscrollBottomNotifier.value =
+                (_overscrollBottomNotifier.value - dy).clamp(0.0, 200.0);
+          }
         },
         onPointerUp: (event) {
-          _isPointerDown = false;
-          _handleScrollRelease();
+          if (event.pointer == _activePointerId) {
+            _activePointerId = null;
+            _handleScrollRelease();
+          }
         },
         onPointerCancel: (event) {
-          _isPointerDown = false;
-          _handleScrollRelease();
+          if (event.pointer == _activePointerId) {
+            _activePointerId = null;
+            _handleScrollRelease();
+          }
         },
         child: Stack(
           children: [
             // Dynamic scrolling view containing all illustrations and then metadata at the end (Pixiv-Style)
             Positioned.fill(
               child: SingleChildScrollView(
+                key: widget.isOnboardingTour ? ImageDetailScreen.scrollBodyKey : null,
                 controller: _scrollController,
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
@@ -1655,6 +1651,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                                 index,
                               ),
                               child: Container(
+                                key: (widget.isOnboardingTour && index == 0)
+                                    ? ImageDetailScreen.previewImageKey
+                                    : null,
                                 width: double.infinity,
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(20),
@@ -1672,7 +1671,11 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                                   borderRadius: BorderRadius.circular(20),
                                   child: Hero(
                                     tag: index == 0
-                                        ? 'img_${_currentImage.id}'
+                                        ? (widget.heroPrefix != null &&
+                                                  _currentImage.id ==
+                                                      widget.image.id
+                                              ? '${widget.heroPrefix}_${_currentImage.id}'
+                                              : 'img_${_currentImage.id}')
                                         : 'img_${_currentImage.id}_p$index',
                                     child: imgUrl.isEmpty
                                         ? Container(
@@ -1870,6 +1873,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                                     sigmaY: 8,
                                   ),
                                   child: Container(
+                                    key: (widget.isOnboardingTour && index == 0)
+                                        ? ImageDetailScreen.quickActionsKey
+                                        : null,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 6,
@@ -2193,6 +2199,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                   const SizedBox(width: 8),
                   // Open Original Source Button with Liquid Glass Top-Left & Bottom-Right Specular Light Arcs
                   SizedBox(
+                    key: widget.isOnboardingTour ? ImageDetailScreen.sourceBtnKey : null,
                     width: 48,
                     height: 48,
                     child: Stack(
@@ -2250,6 +2257,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
               right: 20,
               bottom: 24,
               child: FloatingActionButton(
+                key: widget.isOnboardingTour ? ImageDetailScreen.shareFabKey : null,
                 onPressed: () => _handleShare(context),
                 backgroundColor: platformColor,
                 foregroundColor: Colors.white,
@@ -2260,138 +2268,142 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
             ),
 
             // 6. Top Overscroll Indicator (Return to previous)
-            if (_overscrollTop > 5 && _hasPrevImage)
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 80,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: RepaintBoundary(
-                    child: Opacity(
-                      opacity: (math.min(_overscrollTop, 100.0) / 100.0).clamp(
-                        0.0,
-                        1.0,
-                      ),
-                      child: Transform.scale(
-                        scale:
-                            0.8 +
-                            0.2 *
-                                (math.min(_overscrollTop, 100.0) / 100.0).clamp(
-                                  0.0,
-                                  1.0,
-                                ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: platformColor,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.3),
-                              width: 1.5,
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 80,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _overscrollTopNotifier,
+                builder: (context, overscrollTop, _) {
+                  if (overscrollTop <= 5 || !_hasPrevImage) {
+                    return const SizedBox.shrink();
+                  }
+                  final progress =
+                      (math.min(overscrollTop, 100.0) / 100.0).clamp(0.0, 1.0);
+                  return Center(
+                    child: RepaintBoundary(
+                      child: Opacity(
+                        opacity: progress,
+                        child: Transform.scale(
+                          scale: 0.8 + 0.2 * progress,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 12,
-                                offset: const Offset(0, 6),
+                            decoration: BoxDecoration(
+                              color: platformColor,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                width: 1.5,
                               ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.arrow_downward_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                _overscrollTop >= 100
-                                    ? '释放以返回上一张'
-                                    : '继续下拉返回上一张 (${_overscrollTop.toInt()}/100)',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.2),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.arrow_downward_rounded,
+                                  size: 16,
                                   color: Colors.white,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  overscrollTop >= 100
+                                      ? '释放以返回上一张'
+                                      : '继续下拉返回上一张 (${overscrollTop.toInt()}/100)',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
+            ),
 
             // 7. Bottom Overscroll Indicator (Random next image)
-            if (_overscrollBottom > 5)
-              Positioned(
-                bottom: 110,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: RepaintBoundary(
-                    child: Opacity(
-                      opacity: (math.min(_overscrollBottom, 100.0) / 100.0)
-                          .clamp(0.0, 1.0),
-                      child: Transform.scale(
-                        scale:
-                            0.8 +
-                            0.2 *
-                                (math.min(_overscrollBottom, 100.0) / 100.0)
-                                    .clamp(0.0, 1.0),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: platformColor,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.3),
-                              width: 1.5,
+            Positioned(
+              bottom: 110,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _overscrollBottomNotifier,
+                builder: (context, overscrollBottom, _) {
+                  if (overscrollBottom <= 5) {
+                    return const SizedBox.shrink();
+                  }
+                  final progress =
+                      (math.min(overscrollBottom, 100.0) / 100.0).clamp(0.0, 1.0);
+                  return Center(
+                    child: RepaintBoundary(
+                      child: Opacity(
+                        opacity: progress,
+                        child: Transform.scale(
+                          scale: 0.8 + 0.2 * progress,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 12,
-                                offset: const Offset(0, 6),
+                            decoration: BoxDecoration(
+                              color: platformColor,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                width: 1.5,
                               ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.arrow_upward_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                _overscrollBottom >= 100
-                                    ? '释放以探索随机图片'
-                                    : '继续上拉探索随机图片 (${_overscrollBottom.toInt()}/100)',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.2),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.arrow_upward_rounded,
+                                  size: 16,
                                   color: Colors.white,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  overscrollBottom >= 100
+                                      ? '释放以探索随机图片'
+                                      : '继续上拉探索随机图片 (${overscrollBottom.toInt()}/100)',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
+            ),
           ],
         ),
       ),
@@ -2890,40 +2902,6 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                               ),
                             ),
                           ),
-                          if (item.score > 0)
-                            Positioned(
-                              top: 6,
-                              right: 6,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.65),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.tag_rounded,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      '${item.score}',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                     ),

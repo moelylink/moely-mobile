@@ -26,6 +26,7 @@ class MoelyWaterfallView extends StatefulWidget {
   final int? itemCount;
   final double? bottomOffset;
   final bool isRootTab;
+  final Key? paginationPillKey;
 
   const MoelyWaterfallView({
     super.key,
@@ -46,6 +47,7 @@ class MoelyWaterfallView extends StatefulWidget {
     this.itemCount,
     this.bottomOffset,
     this.isRootTab = false,
+    this.paginationPillKey,
   });
 
   @override
@@ -215,6 +217,7 @@ class _MoelyWaterfallViewState extends State<MoelyWaterfallView> {
       children: [
         content,
         FloatingPaginationPill(
+          pillKey: widget.paginationPillKey,
           currentPage: widget.currentPage,
           totalPages: widget.totalPages,
           isLoading: widget.isLoading,

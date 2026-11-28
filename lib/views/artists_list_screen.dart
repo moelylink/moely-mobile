@@ -155,18 +155,15 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
           child: Container(
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
+              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(20.0),
-              boxShadow: [
-                BoxShadow(
-                  color: theme.colorScheme.shadow.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+              ),
             ),
             child: TextField(
               controller: _searchController,
+              textAlignVertical: TextAlignVertical.center,
               onChanged: (_) => _applyFilterAndSort(),
               decoration: InputDecoration(
                 hintText: '搜索画师名称、UID...',

@@ -121,17 +121,14 @@ class _TagsListScreenState extends State<TagsListScreen> {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
           child: Container(
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
+              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(20.0),
-              boxShadow: [
-                BoxShadow(
-                  color: theme.colorScheme.shadow.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+              ),
             ),
             child: TextField(
+              textAlignVertical: TextAlignVertical.center,
               onChanged: _filterTags,
               decoration: InputDecoration(
                 hintText: '搜索标签...',
