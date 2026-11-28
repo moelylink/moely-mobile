@@ -130,6 +130,20 @@
                 android:resource="@xml/widget_gallery_info" />
         </receiver>
 
+        <!-- 4x1 Color Card Widget -->
+        <receiver
+            android:name=".ColorCardWidgetProvider"
+            android:label="@string/widget_color_card_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="link.moely.mobile.action.COPY_COLOR" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_color_card_info" />
+        </receiver>
+
         <!-- Widget Pin Callback Receiver for Launcher success broadcast -->
         <receiver
             android:name=".WidgetPinCallbackReceiver"

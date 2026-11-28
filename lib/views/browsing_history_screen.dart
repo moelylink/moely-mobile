@@ -108,7 +108,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
@@ -189,7 +189,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
           Icon(
             Icons.history_toggle_off_rounded,
             size: 80,
-            color: theme.colorScheme.onSurface.withOpacity(0.2),
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
           ),
           const SizedBox(height: 16),
           const Text(
@@ -204,7 +204,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: theme.colorScheme.onSurface.withOpacity(0.5),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -215,7 +215,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
 
   Widget _buildHistoryList(ThemeData theme) {
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       itemCount: _historyItems.length,
       itemBuilder: (context, index) {
         final item = _historyItems[index];
@@ -230,7 +230,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
             padding: const EdgeInsets.only(right: 20),
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
-              color: Colors.redAccent.withOpacity(0.9),
+              color: Colors.redAccent.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(16),
             ),
             child: const Icon(Icons.delete_forever_rounded, color: Colors.white),
@@ -268,7 +268,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
                           const SizedBox(height: 4),
                           Text(
                             '浏览时间: $timeStr',
-                            style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                            style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -279,7 +279,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
                     IconButton(
                       padding: const EdgeInsets.all(6),
                       constraints: const BoxConstraints(),
-                      icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface.withOpacity(0.4), size: 18),
+                      icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.4), size: 18),
                       onPressed: () => _deleteItem(item, index),
                     ),
                   ],
@@ -310,7 +310,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
         httpHeaders: {'User-Agent': UserAgentService.userAgent},
         fit: BoxFit.cover,
         placeholder: (context, url) => Container(
-          color: theme.colorScheme.onSurface.withOpacity(0.05),
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
         ),
         errorWidget: (context, url, error) => const Icon(Icons.broken_image_rounded),
       );
@@ -354,7 +354,7 @@ class _HistoryUndoSnackBarContent extends StatelessWidget {
                   CircularProgressIndicator(
                     value: progress,
                     strokeWidth: 2.2,
-                    backgroundColor: theme.colorScheme.primary.withOpacity(0.12),
+                    backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
                     valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
                   ),
                   Text(

@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.view.View
@@ -87,13 +89,53 @@ class PetWidgetProvider : AppWidgetProvider() {
         return prefs.getBoolean("flutter.is_premium_unlocked", false)
     }
 
+    private fun loadPetBitmap(context: Context, assetPath: String): Bitmap? {
+        val candidates = mutableListOf<String>()
+        if (assetPath.isNotEmpty()) {
+            if (!assetPath.startsWith("flutter_assets/")) {
+                candidates.add("flutter_assets/$assetPath")
+            }
+            candidates.add(assetPath)
+        }
+        candidates.add("flutter_assets/assets/pet/capoo/play.webp")
+        candidates.add("assets/pet/capoo/play.webp")
+
+        for (path in candidates) {
+            try {
+                context.assets.open(path).use { inputStream ->
+                    val options = BitmapFactory.Options().apply {
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val bitmap = BitmapFactory.decodeStream(inputStream, null, options)
+                    if (bitmap != null) {
+                        return bitmap
+                    }
+                }
+            } catch (e: Exception) {
+                Log.d(TAG, "[PetWidgetProvider] Load asset candidate failed for path=$path: ${e.message}")
+            }
+        }
+        return null
+    }
+
     private fun setupKanbanWidget(context: Context, views: RemoteViews) {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val emoji = prefs.getString("flutter.pet_emoji", "😸") ?: "😸"
+        val assetPath = prefs.getString("flutter.pet_asset_path", "assets/pet/capoo/play.webp") ?: "assets/pet/capoo/play.webp"
         val bubbleText = prefs.getString("flutter.pet_bubble_text", "你好呀，今天又是美好的一天！") ?: "你好呀，今天又是美好的一天！"
 
-        views.setTextViewText(R.id.pet_emoji, emoji)
         views.setTextViewText(R.id.pet_bubble_text, bubbleText)
+
+        val petBitmap = loadPetBitmap(context, assetPath)
+        if (petBitmap != null) {
+            views.setImageViewBitmap(R.id.pet_image, petBitmap)
+            views.setViewVisibility(R.id.pet_image, View.VISIBLE)
+            views.setViewVisibility(R.id.pet_emoji, View.GONE)
+        } else {
+            val emoji = prefs.getString("flutter.pet_emoji", "😸") ?: "😸"
+            views.setTextViewText(R.id.pet_emoji, emoji)
+            views.setViewVisibility(R.id.pet_image, View.GONE)
+            views.setViewVisibility(R.id.pet_emoji, View.VISIBLE)
+        }
         
         // Hide the native action buttons to make widget look clean
         views.setViewVisibility(R.id.pet_action_bar, View.GONE)

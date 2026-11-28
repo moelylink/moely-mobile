@@ -17,4 +17,7 @@
     
     <string name="widget_gallery_name">萌哩 · DIY自定义画廊</string>
     <string name="widget_gallery_desc">多张精选照片轮播，打造专属桌面画廊</string>
+    
+    <string name="widget_color_card_name">萌哩 · 色彩灵感卡</string>
+    <string name="widget_color_card_desc">提取二次元精选插画灵感色板，桌面点击一键复制色值</string>
 </resources>

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
+import '../services/url_handler_service.dart';
 import '../utils/toast_helper.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
@@ -12,7 +14,7 @@ class AccountSettingsScreen extends StatefulWidget {
 }
 
 class _MineBindingRow extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String providerName;
   final bool isBound;
   final Color activeColor;
@@ -32,15 +34,21 @@ class _MineBindingRow extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isBound ? activeColor.withOpacity(0.12) : theme.colorScheme.onSurface.withOpacity(0.05),
+              color: isBound
+                  ? activeColor.withValues(alpha: 0.12)
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.05),
               shape: BoxShape.circle,
             ),
-            child: Icon(
+            child: FaIcon(
               icon,
-              color: isBound ? activeColor : theme.colorScheme.onSurface.withOpacity(0.4),
-              size: 20,
+              color: isBound
+                  ? activeColor
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.4),
+              size: 18,
             ),
           ),
           const SizedBox(width: 16),
@@ -53,10 +61,14 @@ class _MineBindingRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: isBound ? activeColor.withOpacity(0.1) : Colors.transparent,
+              color: isBound
+                  ? activeColor.withValues(alpha:0.1)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: isBound ? activeColor.withOpacity(0.3) : theme.colorScheme.onSurface.withOpacity(0.2),
+                color: isBound
+                    ? activeColor.withValues(alpha:0.3)
+                    : theme.colorScheme.onSurface.withValues(alpha:0.2),
                 width: 1,
               ),
             ),
@@ -65,7 +77,9 @@ class _MineBindingRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: isBound ? activeColor : theme.colorScheme.onSurface.withOpacity(0.4),
+                color: isBound
+                    ? activeColor
+                    : theme.colorScheme.onSurface.withValues(alpha:0.4),
               ),
             ),
           ),
@@ -95,6 +109,67 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   final _supabase = Supabase.instance.client;
   bool _isLoading = false;
 
+  void _handleLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24.0,
+            vertical: 24.0,
+          ),
+          title: const Text(
+            '退出登录',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          content: SizedBox(
+            width: MediaQuery.of(dialogContext).size.width * 0.85,
+            child: const Text('确认要退出当前萌哩账号吗？'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                '取消',
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha:0.6),
+                ),
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('退出'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await AuthService.instance.signOut();
+      if (mounted) {
+        final rootContext =
+            UrlHandlerService.navigatorKey.currentContext ?? context;
+        ToastHelper.show(rootContext, '已成功退出登录', type: ToastType.success);
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        final rootContext =
+            UrlHandlerService.navigatorKey.currentContext ?? context;
+        ToastHelper.show(rootContext, '退出登录失败: $e', type: ToastType.error);
+      }
+    }
+  }
+
   void _showChangePasswordDialog(ThemeData theme) {
     final oldPasswordController = TextEditingController();
     final newPasswordController = TextEditingController();
@@ -105,9 +180,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (context) {
         return AlertDialog(
           backgroundColor: theme.colorScheme.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-          title: const Text('修改登录密码', style: TextStyle(fontWeight: FontWeight.bold)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24.0,
+            vertical: 24.0,
+          ),
+          title: const Text(
+            '修改登录密码',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           content: SizedBox(
             width: MediaQuery.of(context).size.width * 0.85,
             child: SingleChildScrollView(
@@ -148,7 +231,12 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+              child: Text(
+                '取消',
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha:0.6),
+                ),
+              ),
             ),
             FilledButton(
               onPressed: () async {
@@ -204,9 +292,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (context) {
         return AlertDialog(
           backgroundColor: theme.colorScheme.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-          title: const Text('修改登录邮箱', style: TextStyle(fontWeight: FontWeight.bold)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24.0,
+            vertical: 24.0,
+          ),
+          title: const Text(
+            '修改登录邮箱',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           content: SizedBox(
             width: MediaQuery.of(context).size.width * 0.85,
             child: TextField(
@@ -222,7 +318,12 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+              child: Text(
+                '取消',
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha:0.6),
+                ),
+              ),
             ),
             FilledButton(
               onPressed: () async {
@@ -236,7 +337,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 try {
                   await _supabase.auth.updateUser(UserAttributes(email: email));
                   if (mounted) {
-                    _showNotification('已向新邮箱发送确认验证邮件，请查收完成绑定。', type: ToastType.success);
+                    _showNotification(
+                      '已向新邮箱发送确认验证邮件，请查收完成绑定。',
+                      type: ToastType.success,
+                    );
                   }
                 } catch (e) {
                   if (mounted) {
@@ -258,7 +362,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     final currentUser = _supabase.auth.currentUser;
     final email = currentUser?.email ?? '未知邮箱';
     final uuid = currentUser?.id ?? '';
@@ -271,12 +375,19 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final identities = currentUser?.identities ?? [];
     final hasGoogle = identities.any((id) => id.provider == 'google');
     final hasGithub = identities.any((id) => id.provider == 'github');
-    final hasMicrosoft = identities.any((id) => id.provider == 'azure' || id.provider == 'microsoft');
+    final hasMicrosoft = identities.any(
+      (id) => id.provider == 'azure' || id.provider == 'microsoft',
+    );
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+      backgroundColor: isDark
+          ? const Color(0xFF0F172A)
+          : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('账号设置', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          '账号设置',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -284,11 +395,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       body: Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
             children: [
               // 1. Account details Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -296,9 +409,19 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.badge_rounded, color: theme.colorScheme.primary, size: 24),
+                          Icon(
+                            Icons.badge_rounded,
+                            color: theme.colorScheme.primary,
+                            size: 24,
+                          ),
                           const SizedBox(width: 10),
-                          const Text('账号信息', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          const Text(
+                            '账号信息',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),
@@ -315,7 +438,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
               // 2. Bindings details Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Column(
@@ -325,29 +450,41 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Row(
                           children: [
-                            Icon(Icons.link_rounded, color: theme.colorScheme.primary, size: 24),
+                            Icon(
+                              Icons.link_rounded,
+                              color: theme.colorScheme.primary,
+                              size: 24,
+                            ),
                             const SizedBox(width: 10),
-                            const Text('绑定信息', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            const Text(
+                              '绑定信息',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 16),
                       _MineBindingRow(
-                        icon: Icons.g_mobiledata_rounded,
+                        icon: FontAwesomeIcons.google,
                         providerName: 'Google 账号',
                         isBound: hasGoogle,
                         activeColor: const Color(0xFFEA4335),
                       ),
                       const Divider(height: 1, indent: 56),
                       _MineBindingRow(
-                        icon: Icons.code_rounded,
+                        icon: FontAwesomeIcons.github,
                         providerName: 'GitHub 账号',
                         isBound: hasGithub,
-                        activeColor: const Color(0xFF24292E),
+                        activeColor: isDark
+                            ? Colors.white
+                            : const Color(0xFF24292E),
                       ),
                       const Divider(height: 1, indent: 56),
                       _MineBindingRow(
-                        icon: Icons.window_rounded,
+                        icon: FontAwesomeIcons.microsoft,
                         providerName: 'Microsoft 账号',
                         isBound: hasMicrosoft,
                         activeColor: const Color(0xFF00A4EF),
@@ -359,7 +496,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                           '*如需绑定第三方账号，请前往“萌哩用户中心”网页操作',
                           style: TextStyle(
                             fontSize: 11,
-                            color: theme.colorScheme.onSurface.withOpacity(0.45),
+                            color: theme.colorScheme.onSurface.withValues(alpha:
+                              0.45,
+                            ),
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -372,21 +511,63 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
               // 3. Operations details Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Column(
                   children: [
                     ListTile(
-                      leading: Icon(Icons.lock_reset_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('修改密码', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      leading: Icon(
+                        Icons.lock_reset_rounded,
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.7),
+                      ),
+                      title: const Text(
+                        '修改密码',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () => _showChangePasswordDialog(theme),
                     ),
                     const Divider(height: 1, indent: 56),
                     ListTile(
-                      leading: Icon(Icons.alternate_email_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('修改登录邮箱', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      leading: Icon(
+                        Icons.alternate_email_rounded,
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.7),
+                      ),
+                      title: const Text(
+                        '修改登录邮箱',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () => _showChangeEmailDialog(theme),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.logout_rounded,
+                        color: Colors.redAccent,
+                      ),
+                      title: const Text(
+                        '退出登录',
+                        style: TextStyle(
+                          color: Colors.redAccent,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      onTap: _handleLogout,
                     ),
                   ],
                 ),
@@ -396,7 +577,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
           if (_isLoading)
             Container(
-              color: Colors.black.withOpacity(0.3),
+              color: Colors.black.withValues(alpha:0.3),
               child: const Center(child: CircularProgressIndicator()),
             ),
         ],
@@ -404,7 +585,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  Widget _buildDetailRow(String label, String value, {bool isCopyable = false}) {
+  Widget _buildDetailRow(
+    String label,
+    String value, {
+    bool isCopyable = false,
+  }) {
     final theme = Theme.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -416,7 +601,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
+              color: theme.colorScheme.onSurface.withValues(alpha:0.5),
             ),
           ),
         ),

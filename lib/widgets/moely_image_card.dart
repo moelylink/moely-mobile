@@ -35,11 +35,11 @@ class MoelyImageCard extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           color: theme.colorScheme.surface,
           elevation: 2,
-          shadowColor: theme.colorScheme.shadow.withOpacity(0.06),
+          shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.06),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(
-              color: theme.colorScheme.onSurface.withOpacity(0.06),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
             ),
           ),
           child: InkWell(
@@ -96,7 +96,7 @@ class MoelyImageCard extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.6),
+                            color: Colors.black.withValues(alpha: 0.6),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
@@ -130,12 +130,12 @@ class MoelyImageCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Image ID
+                        // Image Title (fallback to ID)
                         Text(
-                          'ID: ${image.id}',
+                          image.displayTitle,
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSurfaceVariant.withOpacity(0.8),
+                            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

@@ -65,7 +65,7 @@ class _TagsListScreenState extends State<TagsListScreen> {
     final primaryColor = theme.colorScheme.primary;
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
         title: const Text(
           '热门标签云',
@@ -118,14 +118,14 @@ class _TagsListScreenState extends State<TagsListScreen> {
       children: [
         // Tag Search Bar
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
           child: Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               borderRadius: BorderRadius.circular(20.0),
               boxShadow: [
                 BoxShadow(
-                  color: theme.colorScheme.shadow.withOpacity(0.04),
+                  color: theme.colorScheme.shadow.withValues(alpha: 0.04),
                   blurRadius: 10,
                   offset: const Offset(0, 2),
                 ),
@@ -136,7 +136,7 @@ class _TagsListScreenState extends State<TagsListScreen> {
               decoration: InputDecoration(
                 hintText: '搜索标签...',
                 hintStyle: TextStyle(
-                  color: theme.colorScheme.onSurface.withOpacity(0.4),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                 ),
                 prefixIcon: Icon(
                   Icons.search_rounded,
@@ -144,7 +144,7 @@ class _TagsListScreenState extends State<TagsListScreen> {
                 ),
                 border: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 20.0,
+                  horizontal: 8.0,
                   vertical: 14.0,
                 ),
               ),
@@ -155,7 +155,7 @@ class _TagsListScreenState extends State<TagsListScreen> {
         // Tags Scroll View (Virtualized)
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 40.0),
+            padding: const EdgeInsets.fromLTRB(8.0, 0.0, 8.0, 40.0),
             itemCount: itemCount,
             itemBuilder: (context, index) {
               final int startIndex = index * chunkSize;
@@ -189,12 +189,12 @@ class _TagsListScreenState extends State<TagsListScreen> {
                         },
                         borderRadius: BorderRadius.circular(16),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withOpacity(0.06),
+                            color: theme.colorScheme.primary.withValues(alpha: 0.06),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: theme.colorScheme.primary.withOpacity(0.12),
+                              color: theme.colorScheme.primary.withValues(alpha: 0.12),
                               width: 1,
                             ),
                           ),
@@ -213,7 +213,7 @@ class _TagsListScreenState extends State<TagsListScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withOpacity(0.12),
+                                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(

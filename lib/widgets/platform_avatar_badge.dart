@@ -35,7 +35,7 @@ class PlatformAvatarBadge extends StatelessWidget {
           border: Border.all(color: borderColor, width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: pixivBlue.withOpacity(0.35),
+              color: pixivBlue.withValues(alpha: 0.35),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -81,7 +81,7 @@ class PlatformAvatarBadge extends StatelessWidget {
           border: Border.all(color: borderColor, width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.25),
+              color: Colors.black.withValues(alpha: 0.25),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -120,7 +120,7 @@ class PlatformAvatarBadge extends StatelessWidget {
                 border: Border.all(color: borderColor, width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.25),
+                    color: Colors.black.withValues(alpha: 0.25),
                     blurRadius: 4,
                     offset: const Offset(0, 2),
                   ),
@@ -148,7 +148,7 @@ class PlatformAvatarBadge extends StatelessWidget {
                 border: Border.all(color: borderColor, width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: pixivBlue.withOpacity(0.35),
+                    color: pixivBlue.withValues(alpha: 0.35),
                     blurRadius: 4,
                     offset: const Offset(0, 2),
                   ),

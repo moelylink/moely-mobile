@@ -358,12 +358,12 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 Positioned(
                   top: 55,
                   left: 10 + _breathingController.value * 12,
-                  child: Icon(Icons.cloud_queue_rounded, color: Colors.white.withOpacity(0.85), size: 54),
+                  child: Icon(Icons.cloud_queue_rounded, color: Colors.white.withValues(alpha: 0.85), size: 54),
                 ),
                 Positioned(
                   top: 115,
                   left: 90 - _breathingController.value * 8,
-                  child: Icon(Icons.cloud_rounded, color: Colors.white.withOpacity(0.7), size: 40),
+                  child: Icon(Icons.cloud_rounded, color: Colors.white.withValues(alpha: 0.7), size: 40),
                 ),
               ],
 
@@ -376,8 +376,8 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          const Color(0xFFA7F3D0).withOpacity(0.7),
-                          const Color(0xFF6EE7B7).withOpacity(0.7)
+                          const Color(0xFFA7F3D0).withValues(alpha: 0.7),
+                          const Color(0xFF6EE7B7).withValues(alpha: 0.7)
                         ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
@@ -385,7 +385,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     ),
                     foregroundDecoration: showNightScene
                         ? BoxDecoration(
-                            color: const Color(0xFF0F172A).withOpacity(0.55),
+                            color: const Color(0xFF0F172A).withValues(alpha: 0.55),
                           )
                         : null,
                   ),
@@ -405,7 +405,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     ),
                     foregroundDecoration: showNightScene
                         ? BoxDecoration(
-                            color: const Color(0xFF0F172A).withOpacity(0.5),
+                            color: const Color(0xFF0F172A).withValues(alpha: 0.5),
                           )
                         : null,
                   ),
@@ -425,7 +425,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     ),
                     foregroundDecoration: showNightScene
                         ? BoxDecoration(
-                            color: const Color(0xFF0F172A).withOpacity(0.45),
+                            color: const Color(0xFF0F172A).withValues(alpha: 0.45),
                           )
                         : null,
                   ),
@@ -466,7 +466,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                               size: 26,
                               shadows: [
                                 Shadow(
-                                  color: Colors.yellowAccent.withOpacity(0.8),
+                                  color: Colors.yellowAccent.withValues(alpha: 0.8),
                                   blurRadius: 15,
                                 )
                               ],
@@ -664,7 +664,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
 
               // 6. Left-Bottom Floating Store Buttons (Vertical/Horizontal list of circular game actions)
               Positioned(
-                left: 16,
+                left: 8,
                 bottom: 20,
                 child: Row(
                   children: [
@@ -701,14 +701,14 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               // 7. Right-Bottom Gourmet Food Bar (位于美食按钮上方的一排已获得美食)
               if (_showGourmetBar)
                 Positioned(
-                  right: 20,
+                  right: 8,
                   bottom: 105,
                   child: _buildGourmetBar(theme, service, showNightScene),
                 ),
 
               // 8. Right-Bottom Action Buttons: Gourmet Button + Feed Bag Button
               Positioned(
-                right: 20,
+                right: 8,
                 bottom: 20,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -765,14 +765,14 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               // Growth & Heart indicator at Top-Left
               Positioned(
                 top: 150,
-                left: 20,
+                left: 8,
                 child: _buildGrowthBoard(theme, service, showNightScene),
               ),
 
               // State switcher Signboard at Top-Right
               Positioned(
                 top: 150,
-                right: 20,
+                right: 8,
                 child: _buildStateBoard(theme, service, showNightScene),
               ),
 
@@ -863,12 +863,12 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B).withOpacity(0.96) : Colors.white.withOpacity(0.96),
+            color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.96) : Colors.white.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withOpacity(0.7), width: 1.5),
+            border: Border.all(color: color.withValues(alpha: 0.7), width: 1.5),
             boxShadow: [
               BoxShadow(
-                color: color.withOpacity(0.35),
+                color: color.withValues(alpha: 0.35),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -893,7 +893,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         CustomPaint(
           size: const Size(10, 5),
           painter: _BubbleTrianglePainter(
-            color: color.withOpacity(0.85),
+            color: color.withValues(alpha: 0.85),
           ),
         ),
       ],
@@ -1100,7 +1100,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B).withOpacity(0.92) : Colors.white.withOpacity(0.95),
+              color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.92) : Colors.white.withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isDark ? const Color(0xFF38BDF8) : const Color(0xFFF59E0B),
@@ -1108,7 +1108,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.12),
+                  color: Colors.black.withValues(alpha: 0.12),
                   blurRadius: 6,
                   offset: const Offset(0, 3),
                 )
@@ -1195,7 +1195,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               border: Border.all(color: isDark ? const Color(0xFF4C1D95) : const Color(0xFFFCA5A5), width: 1.5),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.15),
+                  color: Colors.black.withValues(alpha: 0.15),
                   blurRadius: 4,
                   offset: const Offset(0, 2),
                 )
@@ -1283,7 +1283,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               ),
               boxShadow: [
                 BoxShadow(
-                  color: isDark ? const Color(0xFF00FFFF).withOpacity(0.3) : const Color(0xFFFFB03A).withOpacity(0.2),
+                  color: isDark ? const Color(0xFF00FFFF).withValues(alpha: 0.3) : const Color(0xFFFFB03A).withValues(alpha: 0.2),
                   blurRadius: 8,
                   spreadRadius: 1,
                 )
@@ -1303,7 +1303,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                       size: 28,
                       shadows: [
                         Shadow(
-                          color: Colors.yellowAccent.withOpacity(0.6),
+                          color: Colors.yellowAccent.withValues(alpha: 0.6),
                           blurRadius: 12,
                         )
                       ],
@@ -1314,7 +1314,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 if (isSleeping)
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.55),
+                      color: Colors.black.withValues(alpha: 0.55),
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(65),
                         topRight: Radius.circular(65),
@@ -1353,15 +1353,15 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 colors: isStudying 
                     ? [Colors.yellowAccent.shade100, Colors.amber.shade400]
                     : (isDark 
-                        ? [const Color(0xFFD946EF).withOpacity(0.8), const Color(0xFF4C1D95)]
+                        ? [const Color(0xFFD946EF).withValues(alpha: 0.8), const Color(0xFF4C1D95)]
                         : [Colors.white, const Color(0xFFFFFBEB)]),
               ),
               border: Border.all(color: isDark ? const Color(0xFFD946EF) : const Color(0xFF8B5CF6), width: 3),
               boxShadow: [
                 BoxShadow(
                   color: isStudying 
-                      ? Colors.amber.withOpacity(0.5) 
-                      : (isDark ? const Color(0xFFD946EF).withOpacity(0.4) : Colors.black12),
+                      ? Colors.amber.withValues(alpha: 0.5) 
+                      : (isDark ? const Color(0xFFD946EF).withValues(alpha: 0.4) : Colors.black12),
                   blurRadius: 6,
                   spreadRadius: 1,
                 )
@@ -1418,7 +1418,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
             border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.08),
+                color: Colors.black.withValues(alpha: 0.08),
                 blurRadius: 2,
                 offset: const Offset(0, 1),
               )
@@ -1549,7 +1549,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.15),
+                color: Colors.black.withValues(alpha: 0.15),
                 blurRadius: 4,
                 offset: const Offset(0, 2),
               )
@@ -1563,7 +1563,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               color: Colors.white,
               shadows: [
                 Shadow(
-                  color: Colors.black.withOpacity(0.3),
+                  color: Colors.black.withValues(alpha: 0.3),
                   offset: const Offset(1, 1),
                   blurRadius: 2,
                 )
@@ -1631,7 +1631,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: (isDark ? const Color(0xFFD946EF) : (isDouble ? const Color(0xFFEA580C) : const Color(0xFFFBBF24))).withOpacity(0.4),
+                      color: (isDark ? const Color(0xFFD946EF) : (isDouble ? const Color(0xFFEA580C) : const Color(0xFFFBBF24))).withValues(alpha: 0.4),
                       blurRadius: 8,
                       offset: const Offset(0, 3),
                     )
@@ -1657,7 +1657,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: isDouble ? const Color(0xFF9A3412).withOpacity(0.85) : Colors.black.withOpacity(0.5),
+                color: isDouble ? const Color(0xFF9A3412).withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: isDouble ? const Color(0xFFFDE68A) : Colors.white24,
@@ -1690,12 +1690,12 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: isDark ? Colors.black.withOpacity(0.35) : Colors.white.withOpacity(0.22),
+            color: isDark ? Colors.black.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.22),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.amber.withOpacity(0.45), width: 1.5),
+            border: Border.all(color: Colors.amber.withValues(alpha: 0.45), width: 1.5),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.08),
+                color: Colors.black.withValues(alpha: 0.08),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               )
@@ -1736,7 +1736,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                   child: LinearProgressIndicator(
                     value: expValue,
                     minHeight: 6,
-                    backgroundColor: isDark ? Colors.white12 : Colors.black.withOpacity(0.06),
+                    backgroundColor: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.06),
                     valueColor: const AlwaysStoppedAnimation<Color>(Colors.amber),
                   ),
                 ),
@@ -1823,12 +1823,12 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: isDark ? Colors.black.withOpacity(0.35) : Colors.white.withOpacity(0.22),
+              color: isDark ? Colors.black.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: statusColor.withOpacity(0.45), width: 1.5),
+              border: Border.all(color: statusColor.withValues(alpha: 0.45), width: 1.5),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.08),
+                  color: Colors.black.withValues(alpha: 0.08),
                   blurRadius: 6,
                   offset: const Offset(0, 2),
                 )
@@ -1862,14 +1862,14 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFFC026D3).withOpacity(0.9) : const Color(0xFFD946EF),
+          color: isDark ? const Color(0xFFC026D3).withValues(alpha: 0.9) : const Color(0xFFD946EF),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(16),
             bottomLeft: Radius.circular(16),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.15),
+              color: Colors.black.withValues(alpha: 0.15),
               blurRadius: 6,
               offset: const Offset(-2, 2),
             )
@@ -1903,14 +1903,14 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
-          color: isDark ? Colors.amber.shade900.withOpacity(0.9) : Colors.amber.shade700,
+          color: isDark ? Colors.amber.shade900.withValues(alpha: 0.9) : Colors.amber.shade700,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(16),
             bottomLeft: Radius.circular(16),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.15),
+              color: Colors.black.withValues(alpha: 0.15),
               blurRadius: 6,
               offset: const Offset(-2, 2),
             )
@@ -2233,7 +2233,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
+              color: iconColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: iconColor, size: 24),
@@ -2343,7 +2343,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withOpacity(0.15),
+                      color: const Color(0xFF10B981).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(Icons.backpack_rounded, color: Color(0xFF10B981), size: 22),
@@ -2362,7 +2362,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
-                          color: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade100,
+                          color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.shade100,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -2483,7 +2483,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.04) : Colors.grey.shade50,
+        color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade50,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDark ? Colors.white12 : Colors.grey.shade200,
@@ -2518,7 +2518,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: count > 0 
-                      ? const Color(0xFF10B981).withOpacity(0.15) 
+                      ? const Color(0xFF10B981).withValues(alpha: 0.15) 
                       : (isDark ? Colors.white10 : Colors.grey.shade200),
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -2619,7 +2619,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     leading: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF06B6D4).withOpacity(0.15),
+                        color: const Color(0xFF06B6D4).withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.speed_rounded, color: Color(0xFF06B6D4)),
@@ -2657,7 +2657,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                       leading: Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEA580C).withOpacity(0.15),
+                          color: const Color(0xFFEA580C).withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(Icons.restaurant_rounded, color: Color(0xFFEA580C)),
@@ -2728,7 +2728,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.amber.withOpacity(0.15),
+                    color: Colors.amber.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(Icons.bakery_dining_rounded, color: Colors.orange),
@@ -2762,7 +2762,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEA580C).withOpacity(0.15),
+                    color: const Color(0xFFEA580C).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(Icons.restaurant_rounded, color: Color(0xFFEA580C)),
@@ -3227,7 +3227,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD946EF).withOpacity(0.15),
+                  color: const Color(0xFFD946EF).withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(Icons.casino_rounded, color: Color(0xFFD946EF), size: 22),
@@ -3254,7 +3254,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade100,
+                  color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.shade100,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -3342,7 +3342,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
                           border: Border.all(color: Colors.white, width: 3),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFFEA580C).withOpacity(0.4),
+                              color: const Color(0xFFEA580C).withValues(alpha: 0.4),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -3385,12 +3385,12 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: _lastPrize != null && _lastPrize!['id'] != 'thanks'
-                      ? const Color(0xFF10B981).withOpacity(0.12)
-                      : (isDark ? Colors.white.withOpacity(0.05) : Colors.amber.shade50),
+                      ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                      : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.amber.shade50),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: _lastPrize != null && _lastPrize!['id'] != 'thanks'
-                        ? const Color(0xFF10B981).withOpacity(0.4)
+                        ? const Color(0xFF10B981).withValues(alpha: 0.4)
                         : (isDark ? Colors.white12 : Colors.amber.shade200),
                   ),
                 ),
@@ -3510,7 +3510,7 @@ class _LuckyWheelPainter extends CustomPainter {
 
     final sectorRadius = radius - 4.0;
     final linePaint = Paint()
-      ..color = Colors.white.withOpacity(0.9)
+      ..color = Colors.white.withValues(alpha: 0.9)
       ..strokeWidth = 1.5
       ..style = PaintingStyle.stroke;
 
@@ -3691,10 +3691,10 @@ Widget _buildGlowingMoon() {
         height: 66,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0xFF00F0FF).withOpacity(0.12),
+          color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF00F0FF).withOpacity(0.35),
+              color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
               blurRadius: 20,
               spreadRadius: 2,
             )
@@ -3812,18 +3812,18 @@ class _ParticlePainter extends CustomPainter {
         final sy = starRandom.nextDouble() * (size.height * 0.42);
         final opacity = 0.25 + (math.sin(DateTime.now().millisecondsSinceEpoch / 500 + i) + 1.0) / 2.0 * 0.65;
         final starSize = starRandom.nextDouble() * 2 + 1;
-        final starPaint = Paint()..color = Colors.white.withOpacity(opacity);
+        final starPaint = Paint()..color = Colors.white.withValues(alpha: opacity);
         canvas.drawCircle(Offset(sx, sy), starSize, starPaint);
       }
     }
 
     for (var p in particles) {
       final color = isDark
-          ? const Color(0xFF00FFC2).withOpacity(p.opacity)
-          : const Color(0xFFFFD700).withOpacity(p.opacity);
+          ? const Color(0xFF00FFC2).withValues(alpha: p.opacity)
+          : const Color(0xFFFFD700).withValues(alpha: p.opacity);
 
       paint.color = color;
-      glowPaint.color = color.withOpacity(p.opacity * 0.45);
+      glowPaint.color = color.withValues(alpha: p.opacity * 0.45);
 
       final dx = p.x * size.width;
       final dy = p.y * size.height;
@@ -3942,9 +3942,9 @@ class _GlowingSunState extends State<_GlowingSun> with SingleTickerProviderState
               shape: BoxShape.circle,
               gradient: SweepGradient(
                 colors: [
-                  Colors.amber.shade300.withOpacity(0.08),
-                  Colors.orange.shade400.withOpacity(0.55),
-                  Colors.amber.shade300.withOpacity(0.08),
+                  Colors.amber.shade300.withValues(alpha: 0.08),
+                  Colors.orange.shade400.withValues(alpha: 0.55),
+                  Colors.amber.shade300.withValues(alpha: 0.08),
                 ],
               ),
             ),
@@ -3960,7 +3960,7 @@ class _GlowingSunState extends State<_GlowingSun> with SingleTickerProviderState
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.orange.withOpacity(0.55),
+                color: Colors.orange.withValues(alpha: 0.55),
                 blurRadius: 15,
                 spreadRadius: 2,
               )
@@ -4029,7 +4029,7 @@ class _GlowLampState extends State<_GlowLamp> with SingleTickerProviderStateMixi
                 color: glowColor,
                 boxShadow: [
                   BoxShadow(
-                    color: glowColor.withOpacity(0.5 + glowVal * 0.4),
+                    color: glowColor.withValues(alpha: 0.5 + glowVal * 0.4),
                     blurRadius: 8 + glowVal * 8,
                     spreadRadius: 1 + glowVal * 3,
                   )
@@ -4142,12 +4142,12 @@ class _RoofPainter extends CustomPainter {
     canvas.drawPath(path, paint);
 
     final tilePaint = Paint()
-      ..color = Colors.white.withOpacity(0.18)
+      ..color = Colors.white.withValues(alpha: 0.18)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3;
 
     final tileGlowPaint = Paint()
-      ..color = isDark ? const Color(0xFF00FFC2).withOpacity(0.35) : const Color(0xFFFF007F).withOpacity(0.35)
+      ..color = isDark ? const Color(0xFF00FFC2).withValues(alpha: 0.35) : const Color(0xFFFF007F).withValues(alpha: 0.35)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
@@ -4206,7 +4206,7 @@ class _HouseWallPainter extends CustomPainter {
     canvas.drawRRect(rrect, bgPaint);
 
     final linePaint = Paint()
-      ..color = isDark ? Colors.purpleAccent.withOpacity(0.18) : Colors.brown.shade200.withOpacity(0.4)
+      ..color = isDark ? Colors.purpleAccent.withValues(alpha: 0.18) : Colors.brown.shade200.withValues(alpha: 0.4)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
 
@@ -4282,7 +4282,7 @@ class _ManorButtonState extends State<_ManorButton> {
                     border: Border.all(color: Colors.white, width: 2.5),
                     boxShadow: [
                       BoxShadow(
-                        color: widget.shadowColor.withOpacity(0.55),
+                        color: widget.shadowColor.withValues(alpha: 0.55),
                         blurRadius: 10,
                         spreadRadius: 1,
                         offset: const Offset(0, 4),
@@ -4395,7 +4395,7 @@ class _FeedStockBagButtonState extends State<_FeedStockBagButton> {
                     border: Border.all(color: Colors.white, width: 3),
                     boxShadow: [
                       BoxShadow(
-                        color: shadowColor.withOpacity(0.55),
+                        color: shadowColor.withValues(alpha: 0.55),
                         blurRadius: 12,
                         spreadRadius: isHungry ? 2 : 0,
                         offset: const Offset(0, 4),
@@ -4596,7 +4596,7 @@ class _ConfettiPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     for (var p in particles) {
       final paint = Paint()
-        ..color = p.color.withOpacity(p.opacity)
+        ..color = p.color.withValues(alpha: p.opacity)
         ..style = PaintingStyle.fill;
 
       if (p.icon != null) {
@@ -4608,7 +4608,7 @@ class _ConfettiPainter extends CustomPainter {
               fontSize: p.size * 2,
               fontFamily: p.icon!.fontFamily,
               package: p.icon!.fontPackage,
-              color: p.color.withOpacity(p.opacity),
+              color: p.color.withValues(alpha: p.opacity),
             ),
           ),
         );

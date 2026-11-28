@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -29,6 +30,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   bool _isLoading = true;
   bool _isSyncing = false;
   String _syncProgressText = '';
+  String? _favoritesImagesDirPath;
   
   bool _isAscending = false;
   int _currentPage = 1;
@@ -84,6 +86,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   Future<void> _loadLocalAndSync() async {
     setState(() => _isLoading = true);
 
+    try {
+      final imgDir = await _getFavoritesImagesDir();
+      _favoritesImagesDirPath = imgDir.path;
+    } catch (_) {}
+
     // 1. Load locally cached bookmarks first
     try {
       final jsonFile = await _getFavoritesJsonFile();
@@ -137,20 +144,33 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
       // 3. Background download bookmark images for true offline capability
       final imagesDir = await _getFavoritesImagesDir();
+      _favoritesImagesDirPath = imagesDir.path;
       final dio = UserAgentService.createDio();
 
       int cachedCount = 0;
+      bool hasNewOfflineImages = false;
       for (final item in cloudBookmarks) {
         final id = item['id'].toString();
         final imageUrl = item['image'].toString();
         final localFile = File('${imagesDir.path}/$id.jpg');
 
-        if (!localFile.existsSync()) {
+        if (!localFile.existsSync() || localFile.lengthSync() == 0) {
           try {
-            setState(() {
-              _syncProgressText = '正在缓存第 ${cachedCount + 1}/${cloudBookmarks.length} 张图片';
-            });
-            await dio.download(imageUrl, localFile.path);
+            if (mounted) {
+              setState(() {
+                _syncProgressText = '正在缓存第 ${cachedCount + 1}/${cloudBookmarks.length} 张图片';
+              });
+            }
+            await dio.download(
+              imageUrl,
+              localFile.path,
+              options: Options(headers: {'User-Agent': UserAgentService.userAgent}),
+            );
+            if (localFile.existsSync() && localFile.lengthSync() > 0) {
+              hasNewOfflineImages = true;
+            } else if (localFile.existsSync()) {
+              localFile.deleteSync();
+            }
           } catch (e) {
             debugPrint('Failed to download collection image $id: $e');
             // If failed, delete incomplete file
@@ -160,6 +180,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           }
         }
         cachedCount++;
+      }
+
+      if (hasNewOfflineImages && mounted) {
+        setState(() {});
       }
 
     } catch (e) {
@@ -291,8 +315,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         children: [
           if (_isSyncing)
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-              color: theme.colorScheme.primaryContainer.withOpacity(0.4),
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
               width: double.infinity,
               child: Row(
                 children: [
@@ -337,7 +361,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           Icon(
             Icons.favorite_border_rounded,
             size: 80,
-            color: theme.colorScheme.onSurface.withOpacity(0.2),
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
           ),
           const SizedBox(height: 16),
           const Text(
@@ -354,7 +378,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: theme.colorScheme.onSurface.withOpacity(0.5),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -433,7 +457,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               children: [
                 // Sort & Summary Info Bar
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -444,7 +468,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface.withOpacity(0.5),
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
                       ),
                       TextButton.icon(
@@ -473,7 +497,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     crossAxisCount: 2,
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
-                    padding: const EdgeInsets.only(left: 12, right: 12, top: 4, bottom: 90.0),
+                    padding: const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 90.0),
                     itemCount: pageItems.length + (hasMoreInfinite ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (index >= pageItems.length) {
@@ -505,155 +529,154 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                         }
                       } catch (_) {}
 
-                      return FutureBuilder<Directory>(
-                        future: _getFavoritesImagesDir(),
-                        builder: (context, snapshot) {
-                          final isOfflineFileExists = snapshot.hasData && 
-                              File('${snapshot.data!.path}/$id.jpg').existsSync();
-                          final localFile = isOfflineFileExists ? File('${snapshot.data!.path}/$id.jpg') : null;
+                      final localFile = (_favoritesImagesDirPath != null &&
+                              File('$_favoritesImagesDirPath/$id.jpg').existsSync() &&
+                              File('$_favoritesImagesDirPath/$id.jpg').lengthSync() > 0)
+                          ? File('$_favoritesImagesDirPath/$id.jpg')
+                          : null;
 
-                          final imageWidget = SmoothAspectRatioImage(
-                            imageUrl: localFile == null ? imageUrl : null,
-                            localFile: localFile,
-                            builder: (context, isLoading) {
-                              if (localFile != null) {
-                                return Image.file(
-                                  localFile,
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                );
-                              } else {
-                                return CachedNetworkImage(
-                                  cacheManager: AppImageCacheManager(),
-                                  imageUrl: imageUrl,
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  placeholder: (context, url) => Container(
-                                    color: theme.colorScheme.onSurface.withOpacity(0.05),
-                                    child: const Center(
-                                      child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      ),
-                                    ),
+                      final imageWidget = SmoothAspectRatioImage(
+                        imageUrl: localFile == null ? imageUrl : null,
+                        localFile: localFile,
+                        httpHeaders: {'User-Agent': UserAgentService.userAgent},
+                        builder: (context, isLoading) {
+                          if (localFile != null) {
+                            return Image.file(
+                              localFile,
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                            );
+                          } else {
+                            return CachedNetworkImage(
+                              cacheManager: AppImageCacheManager(),
+                              imageUrl: imageUrl,
+                              httpHeaders: {'User-Agent': UserAgentService.userAgent},
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                              placeholder: (context, url) => Container(
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
                                   ),
-                                  errorWidget: (context, url, error) => Container(
-                                    color: theme.colorScheme.onSurface.withOpacity(0.05),
-                                    child: const Center(
-                                      child: Icon(Icons.broken_image_rounded, size: 32),
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                          );
+                                ),
+                              ),
+                              errorWidget: (context, url, error) => Container(
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                                child: const Center(
+                                  child: Icon(Icons.broken_image_rounded, size: 32),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      );
 
-                          return Card(
-                            clipBehavior: Clip.antiAlias,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            elevation: 2,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                      return Card(
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        elevation: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Stack(
                               children: [
-                                Stack(
-                                  children: [
-                                    InkWell(
-                                      onTap: () => _navigateToDetail(item),
-                                      child: imageWidget,
-                                    ),
-                                    
-                                    // Delete overlay button (top right)
-                                    Positioned(
-                                      top: 6,
-                                      right: 6,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withOpacity(0.4),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: IconButton(
-                                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 18),
-                                          onPressed: () {
-                                            showDialog(
-                                              context: context,
-                                              builder: (context) => AlertDialog(
-                                                backgroundColor: theme.colorScheme.surface,
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                                                insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-                                                title: const Text('删除收藏', style: TextStyle(fontWeight: FontWeight.bold)),
-                                                content: SizedBox(
-                                                  width: MediaQuery.of(context).size.width * 0.85,
-                                                  child: const Text('确定要把这张心仪的美图移出您的收藏夹吗？'),
-                                                ),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.pop(context),
-                                                    child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
-                                                  ),
-                                                  FilledButton(
-                                                    style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      _deleteBookmark(id);
-                                                    },
-                                                    child: const Text('确认移出'),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                InkWell(
+                                  onTap: () => _navigateToDetail(item),
+                                  child: imageWidget,
                                 ),
                                 
-                                // Metadata card footer displaying details & time
-                                Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'ID: $workId',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.access_time_rounded,
-                                            size: 10,
-                                            color: theme.colorScheme.onSurface.withOpacity(0.4),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              timeStr,
-                                              style: TextStyle(
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.bold,
-                                                color: theme.colorScheme.onSurface.withOpacity(0.4),
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
+                                // Delete overlay button (top right)
+                                Positioned(
+                                  top: 6,
+                                  right: 6,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.4),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: IconButton(
+                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 18),
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            backgroundColor: theme.colorScheme.surface,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                            insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+                                            title: const Text('删除收藏', style: TextStyle(fontWeight: FontWeight.bold)),
+                                            content: SizedBox(
+                                              width: MediaQuery.of(context).size.width * 0.85,
+                                              child: const Text('确定要把这张心仪的美图移出您的收藏夹吗？'),
                                             ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(context),
+                                                child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+                                              ),
+                                              FilledButton(
+                                                style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                                                onPressed: () {
+                                                  Navigator.pop(context);
+                                                  _deleteBookmark(id);
+                                                },
+                                                child: const Text('确认移出'),
+                                              ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
-                                    ],
+                                        );
+                                      },
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                          );
-                        },
+                            
+                            // Metadata card footer displaying details & time
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'ID: $workId',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.access_time_rounded,
+                                        size: 10,
+                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          timeStr,
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),

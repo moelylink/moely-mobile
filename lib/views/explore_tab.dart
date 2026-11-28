@@ -4,6 +4,7 @@ import 'category_grid_screen.dart';
 import 'tags_list_screen.dart';
 import 'search_grid_screen.dart';
 import 'artists_list_screen.dart';
+import '../utils/search_history_helper.dart';
 
 class ExploreTab extends StatefulWidget {
   const ExploreTab({super.key});
@@ -17,16 +18,46 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
   bool get wantKeepAlive => true;
 
   final TextEditingController _searchController = TextEditingController();
+  List<String> _historyList = [];
 
-  void _handleSearch(String query) {
-    if (query.trim().isEmpty) return;
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final list = await SearchHistoryHelper.getHistory();
+    if (mounted) {
+      setState(() {
+        _historyList = list;
+      });
+    }
+  }
+
+  void _handleSearch(String query) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return;
     FocusScope.of(context).unfocus();
+    await SearchHistoryHelper.addHistory(cleanQuery);
+    _loadHistory();
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SearchGridScreen(query: query.trim()),
+        builder: (context) => SearchGridScreen(query: cleanQuery),
       ),
-    );
+    ).then((_) => _loadHistory());
+  }
+
+  Future<void> _removeHistoryItem(String item) async {
+    await SearchHistoryHelper.removeHistory(item);
+    _loadHistory();
+  }
+
+  Future<void> _clearAllHistory() async {
+    await SearchHistoryHelper.clearHistory();
+    _loadHistory();
   }
 
   @override
@@ -43,10 +74,10 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
-        backgroundColor: theme.colorScheme.background,
+        backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20.0, 24.0, 20.0, 120.0), // Room for bottom floating bar
+          padding: const EdgeInsets.fromLTRB(8.0, 24.0, 8.0, 120.0), // Room for bottom floating bar
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -55,14 +86,14 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                 '探索灵感',
                 style: theme.textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onBackground,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 8.0),
               Text(
                 '搜你所想，探索更精彩的二次元世界',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onBackground.withOpacity(0.6),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                 ),
               ),
               const SizedBox(height: 24.0),
@@ -74,7 +105,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                   borderRadius: BorderRadius.circular(20.0),
                   boxShadow: [
                     BoxShadow(
-                      color: theme.colorScheme.shadow.withOpacity(0.06),
+                      color: theme.colorScheme.shadow.withValues(alpha: 0.06),
                       blurRadius: 16,
                       offset: const Offset(0, 4),
                     ),
@@ -87,7 +118,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                   decoration: InputDecoration(
                     hintText: '搜索插画、画师、标签...',
                     hintStyle: TextStyle(
-                      color: theme.colorScheme.onSurface.withOpacity(0.4),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                     ),
                     prefixIcon: Icon(
                       Icons.search_rounded,
@@ -114,14 +145,21 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                   },
                 ),
               ),
-              const SizedBox(height: 32.0),
+
+              // Search History Section
+              if (_historyList.isNotEmpty) ...[
+                const SizedBox(height: 18.0),
+                _buildSearchHistorySection(theme),
+                const SizedBox(height: 12.0),
+              ] else
+                const SizedBox(height: 32.0),
 
               // Modules Header
               Text(
                 '精选模块',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onBackground,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 12.0),
@@ -246,21 +284,21 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
         borderRadius: BorderRadius.circular(18.0),
         gradient: LinearGradient(
           colors: [
-            startColor.withOpacity(isDark ? 0.35 : 0.85),
-            endColor.withOpacity(isDark ? 0.20 : 0.70),
+            startColor.withValues(alpha: isDark ? 0.35 : 0.85),
+            endColor.withValues(alpha: isDark ? 0.20 : 0.70),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         boxShadow: [
           BoxShadow(
-            color: startColor.withOpacity(0.25),
+            color: startColor.withValues(alpha: 0.25),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
         border: Border.all(
-          color: Colors.white.withOpacity(isDark ? 0.08 : 0.2),
+          color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.2),
           width: 1,
         ),
       ),
@@ -269,7 +307,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18.0),
-          splashColor: Colors.white.withOpacity(0.15),
+          splashColor: Colors.white.withValues(alpha: 0.15),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
             child: Row(
@@ -278,7 +316,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                 Container(
                   padding: const EdgeInsets.all(9.0),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: icon,
@@ -304,7 +342,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
                         subtitle,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white.withOpacity(0.85),
+                          color: Colors.white.withValues(alpha: 0.85),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -324,6 +362,134 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSearchHistorySection(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.history_rounded,
+                  size: 16,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '搜索历史',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
+            ),
+            IconButton(
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
+              tooltip: '清空历史记录',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              onPressed: () => _showClearConfirmDialog(theme),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8.0,
+          runSpacing: 8.0,
+          children: _historyList.map((item) {
+            return Container(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(16.0),
+                border: Border.all(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: theme.colorScheme.shadow.withValues(alpha: 0.03),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16.0),
+                  onTap: () {
+                    _searchController.text = item;
+                    _handleSearch(item);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          item,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: () => _removeHistoryItem(item),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  void _showClearConfirmDialog(ThemeData theme) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Text('清空搜索历史', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          content: const Text('确认要清空所有的最近搜索记录吗？', style: TextStyle(fontSize: 14)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+              onPressed: () {
+                Navigator.pop(context);
+                _clearAllHistory();
+              },
+              child: const Text('清空'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'views/lottie_splash_screen.dart';
+import 'views/home_screen.dart';
+import 'views/login_screen.dart';
 import 'services/settings_service.dart';
 import 'services/url_handler_service.dart';
 import 'services/log_service.dart';
+import 'services/app_bootstrap_service.dart';
+import 'services/auth_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,20 +21,51 @@ void main() async {
   };
 
   // Set preferred orientations
-  SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
-  // Load settings before first frame so AnimatedBuilder never triggers a
-  // mid-splash rebuild that resets the Lottie animation.
-  await AppSettings.instance.init();
+  // Start initialization immediately, but don't withhold Flutter's first frame.
+  // The native splash remains above this bootstrap screen while services initialize.
+  final bootstrapFuture = AppBootstrapService.start().timeout(
+    const Duration(seconds: 2),
+    onTimeout: () => debugPrint('[main] AppBootstrapService init timed out'),
+  );
+  runApp(MoelyApp(initialHome: StartupGate(bootstrapFuture: bootstrapFuture)));
+}
 
-  // Instantly mount app so first frame renders immediately and dismisses system splash
-  runApp(const MoelyApp());
+class StartupGate extends StatelessWidget {
+  final Future<void> bootstrapFuture;
+
+  const StartupGate({super.key, required this.bootstrapFuture});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: bootstrapFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: const SizedBox.expand(),
+          );
+        }
+
+        try {
+          final isLoggedIn = AuthService.instance.isLoggedIn;
+          AuthService.instance.isReadyForTransitions = true;
+          return isLoggedIn ? HomeScreen() : const LoginScreen();
+        } catch (e) {
+          debugPrint('[main] Error resolving initial auth state: $e');
+          return HomeScreen();
+        }
+      },
+    );
+  }
 }
 
 class MoelyApp extends StatelessWidget {
-  const MoelyApp({super.key});
+  final Widget initialHome;
+
+  const MoelyApp({super.key, required this.initialHome});
 
   @override
   Widget build(BuildContext context) {
@@ -40,43 +74,45 @@ class MoelyApp extends StatelessWidget {
       builder: (context, _) {
         final seedColor = AppSettings.instance.themeColor;
         final currentFont = AppSettings.instance.currentFontFamily;
-        
+
         // Curated Harmonious premium colors matching modern sleek guidelines
         final lightColorScheme = ColorScheme.fromSeed(
           seedColor: seedColor,
           brightness: Brightness.light,
-          background: const Color(0xFFF8FAFC), // Slate 50
           surface: const Color(0xFFFFFFFF),
           primary: seedColor,
           onPrimary: const Color(0xFFFFFFFF),
-          secondary: seedColor.withBlue(seedColor.blue > 200 ? 100 : 220), 
-          primaryContainer: seedColor.withOpacity(0.08),
+          secondary: seedColor.withBlue(
+            (seedColor.b * 255).round() > 200 ? 100 : 220,
+          ),
+          primaryContainer: seedColor.withValues(alpha: 0.08),
           onPrimaryContainer: seedColor,
         );
 
         final darkColorScheme = ColorScheme.fromSeed(
           seedColor: seedColor,
           brightness: Brightness.dark,
-          background: const Color(0xFF0B0F19), // Midnight Blue
           surface: const Color(0xFF171E2E), // Slate Dark
           primary: seedColor,
           onPrimary: const Color(0xFF0F172A),
-          secondary: seedColor.withBlue(seedColor.blue > 200 ? 100 : 220),
-          primaryContainer: seedColor.withOpacity(0.12),
-          onPrimaryContainer: seedColor.withOpacity(0.9),
+          secondary: seedColor.withBlue(
+            (seedColor.b * 255).round() > 200 ? 100 : 220,
+          ),
+          primaryContainer: seedColor.withValues(alpha: 0.12),
+          onPrimaryContainer: seedColor.withValues(alpha: 0.9),
         );
 
         return MaterialApp(
           navigatorKey: UrlHandlerService.navigatorKey,
           title: '萌哩 - 二次元美图',
           debugShowCheckedModeBanner: false,
-          
+
           // Light Mode Theme config
           theme: ThemeData(
             useMaterial3: true,
             fontFamily: currentFont,
             colorScheme: lightColorScheme,
-            scaffoldBackgroundColor: lightColorScheme.background,
+            scaffoldBackgroundColor: lightColorScheme.surface,
             cardTheme: CardThemeData(
               color: lightColorScheme.surface,
               surfaceTintColor: Colors.transparent,
@@ -85,9 +121,9 @@ class MoelyApp extends StatelessWidget {
             appBarTheme: AppBarTheme(
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
-              iconTheme: IconThemeData(color: lightColorScheme.onBackground),
+              iconTheme: IconThemeData(color: lightColorScheme.onSurface),
               titleTextStyle: TextStyle(
-                color: lightColorScheme.onBackground,
+                color: lightColorScheme.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
                 fontFamily: currentFont,
@@ -106,7 +142,7 @@ class MoelyApp extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: BorderSide(
-                  color: lightColorScheme.onSurface.withOpacity(0.08),
+                  color: lightColorScheme.onSurface.withValues(alpha: 0.08),
                   width: 1,
                 ),
               ),
@@ -118,7 +154,7 @@ class MoelyApp extends StatelessWidget {
             useMaterial3: true,
             fontFamily: currentFont,
             colorScheme: darkColorScheme,
-            scaffoldBackgroundColor: darkColorScheme.background,
+            scaffoldBackgroundColor: darkColorScheme.surface,
             cardTheme: CardThemeData(
               color: darkColorScheme.surface,
               surfaceTintColor: Colors.transparent,
@@ -127,9 +163,9 @@ class MoelyApp extends StatelessWidget {
             appBarTheme: AppBarTheme(
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
-              iconTheme: IconThemeData(color: darkColorScheme.onBackground),
+              iconTheme: IconThemeData(color: darkColorScheme.onSurface),
               titleTextStyle: TextStyle(
-                color: darkColorScheme.onBackground,
+                color: darkColorScheme.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
                 fontFamily: currentFont,
@@ -148,15 +184,15 @@ class MoelyApp extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: BorderSide(
-                  color: darkColorScheme.onSurface.withOpacity(0.08),
+                  color: darkColorScheme.onSurface.withValues(alpha: 0.08),
                   width: 1,
                 ),
               ),
             ),
           ),
-          
+
           themeMode: AppSettings.instance.themeMode,
-          home: const LottieSplashScreen(),
+          home: initialHome,
         );
       },
     );

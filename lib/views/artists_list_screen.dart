@@ -103,7 +103,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
     final primaryColor = theme.colorScheme.primary;
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
         title: const Text(
           '画师库',
@@ -152,14 +152,14 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
       children: [
         // Search bar
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
           child: Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               borderRadius: BorderRadius.circular(20.0),
               boxShadow: [
                 BoxShadow(
-                  color: theme.colorScheme.shadow.withOpacity(0.04),
+                  color: theme.colorScheme.shadow.withValues(alpha: 0.04),
                   blurRadius: 10,
                   offset: const Offset(0, 2),
                 ),
@@ -171,7 +171,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
               decoration: InputDecoration(
                 hintText: '搜索画师名称、UID...',
                 hintStyle: TextStyle(
-                  color: theme.colorScheme.onSurface.withOpacity(0.4),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                 ),
                 prefixIcon: Icon(
                   Icons.search_rounded,
@@ -198,7 +198,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
 
         // Filter and Sort Chips Row
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 8.0),
           child: Row(
             children: [
               // Platform Filter
@@ -253,7 +253,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceVariant.withOpacity(0.5),
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -289,7 +289,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
 
         // Stats summary
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -297,7 +297,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                 '共 $countText 位画师',
                 style: TextStyle(
                   fontSize: 12,
-                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -315,13 +315,13 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                       Icon(
                         Icons.person_search_rounded,
                         size: 56,
-                        color: theme.colorScheme.onSurface.withOpacity(0.3),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         '未找到匹配的画师',
                         style: TextStyle(
-                          color: theme.colorScheme.onSurface.withOpacity(0.5),
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                           fontSize: 14,
                         ),
                       ),
@@ -332,7 +332,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                   onRefresh: _fetchArtists,
                   color: primaryColor,
                   child: GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       crossAxisSpacing: 10,
@@ -404,7 +404,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: theme.colorScheme.onSurface.withOpacity(0.08),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
               width: 1,
             ),
           ),
@@ -422,7 +422,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                     height: 52,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: theme.colorScheme.surfaceVariant,
+                      color: theme.colorScheme.surfaceContainerHighest,
                     ),
                     child: ClipOval(
                       child: artist.avatar.isNotEmpty
@@ -492,7 +492,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                       'UID: ${artist.uid}',
                       style: TextStyle(
                         fontSize: 9.5,
-                        color: theme.colorScheme.onSurface.withOpacity(0.45),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -502,7 +502,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.08),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(

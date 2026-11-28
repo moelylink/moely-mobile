@@ -24,7 +24,8 @@ class SettingsTab extends StatefulWidget {
   State<SettingsTab> createState() => _SettingsTabState();
 }
 
-class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClientMixin {
+class _SettingsTabState extends State<SettingsTab>
+    with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
 
@@ -41,12 +42,20 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
             return AlertDialog(
               backgroundColor: theme.colorScheme.surface,
               surfaceTintColor: Colors.transparent,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 24.0,
+              ),
               title: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('日志信息', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Text(
+                    '日志信息',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.pop(dialogContext),
@@ -58,7 +67,7 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                 height: MediaQuery.of(context).size.height * 0.6,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.onSurface.withOpacity(0.04),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.04),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Scrollbar(
@@ -80,10 +89,17 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                     if (dialogContext.mounted) {
                       Navigator.pop(dialogContext);
                       setState(() {});
-                      ToastHelper.show(context, '日志已清空', type: ToastType.success);
+                      ToastHelper.show(
+                        context,
+                        '日志已清空',
+                        type: ToastType.success,
+                      );
                     }
                   },
-                  child: const Text('清空日志', style: TextStyle(color: Colors.redAccent)),
+                  child: const Text(
+                    '清空日志',
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
                 ),
                 TextButton(
                   onPressed: () async {
@@ -128,8 +144,6 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
       }
     } catch (_) {}
   }
-
-
 
   Future<void> _pickDirectory(BuildContext context) async {
     _showCustomDirectoryBrowser(context);
@@ -231,7 +245,11 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
         children: [
           const Text(
             '颜色模式',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: Colors.grey,
+            ),
           ),
           const SizedBox(height: 10),
           Row(
@@ -287,11 +305,13 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? activeColor.withOpacity(0.08)
-              : theme.colorScheme.onSurface.withOpacity(0.04),
+              ? activeColor.withValues(alpha: 0.08)
+              : theme.colorScheme.onSurface.withValues(alpha: 0.04),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected ? activeColor : Colors.grey.withOpacity(0.15),
+            color: isSelected
+                ? activeColor
+                : Colors.grey.withValues(alpha: 0.15),
             width: isSelected ? 2.0 : 1.0,
           ),
         ),
@@ -299,7 +319,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
           children: [
             Icon(
               icon,
-              color: isSelected ? activeColor : theme.colorScheme.onSurface.withOpacity(0.6),
+              color: isSelected
+                  ? activeColor
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.6),
               size: 20,
             ),
             const SizedBox(height: 6),
@@ -308,7 +330,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? activeColor : theme.colorScheme.onSurface.withOpacity(0.8),
+                color: isSelected
+                    ? activeColor
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.8),
               ),
             ),
           ],
@@ -323,14 +347,18 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
       enabled: isEnabled,
       leading: Icon(
         Icons.psychology_rounded,
-        color: isEnabled ? theme.colorScheme.onSurface.withOpacity(0.7) : theme.colorScheme.onSurface.withOpacity(0.38),
+        color: isEnabled
+            ? theme.colorScheme.onSurface.withValues(alpha: 0.7)
+            : theme.colorScheme.onSurface.withValues(alpha: 0.38),
       ),
       title: Text(
         '翻译引擎',
         style: TextStyle(
           fontWeight: FontWeight.bold,
           fontSize: 14,
-          color: isEnabled ? null : theme.colorScheme.onSurface.withOpacity(0.38),
+          color: isEnabled
+              ? null
+              : theme.colorScheme.onSurface.withValues(alpha: 0.38),
           fontFamily: AppSettings.instance.currentFontFamily,
           fontFamilyFallback: const ['sans-serif'],
         ),
@@ -339,7 +367,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
         '如果当前翻译源不可用，请尝试更换翻译引擎',
         style: TextStyle(
           fontSize: 12,
-          color: isEnabled ? null : theme.colorScheme.onSurface.withOpacity(0.38),
+          color: isEnabled
+              ? null
+              : theme.colorScheme.onSurface.withValues(alpha: 0.38),
           fontFamily: AppSettings.instance.currentFontFamily,
           fontFamilyFallback: const ['sans-serif'],
         ),
@@ -350,8 +380,8 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
             color: isEnabled
-                ? theme.colorScheme.primary.withOpacity(0.08)
-                : theme.colorScheme.onSurface.withOpacity(0.08),
+                ? theme.colorScheme.primary.withValues(alpha: 0.08)
+                : theme.colorScheme.onSurface.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
           ),
           child: DropdownButton<String>(
@@ -359,7 +389,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
             underline: const SizedBox(),
             icon: const Icon(Icons.keyboard_arrow_down_rounded),
             style: TextStyle(
-              color: isEnabled ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.38),
+              color: isEnabled
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.38),
               fontWeight: FontWeight.bold,
               fontSize: 13,
               fontFamily: AppSettings.instance.currentFontFamily,
@@ -416,14 +448,18 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
       enabled: isEnabled,
       leading: Icon(
         Icons.language_rounded,
-        color: isEnabled ? theme.colorScheme.onSurface.withOpacity(0.7) : theme.colorScheme.onSurface.withOpacity(0.38),
+        color: isEnabled
+            ? theme.colorScheme.onSurface.withValues(alpha: 0.7)
+            : theme.colorScheme.onSurface.withValues(alpha: 0.38),
       ),
       title: Text(
         '翻译目标语言',
         style: TextStyle(
           fontWeight: FontWeight.bold,
           fontSize: 14,
-          color: isEnabled ? null : theme.colorScheme.onSurface.withOpacity(0.38),
+          color: isEnabled
+              ? null
+              : theme.colorScheme.onSurface.withValues(alpha: 0.38),
           fontFamily: AppSettings.instance.currentFontFamily,
           fontFamilyFallback: const ['sans-serif'],
         ),
@@ -432,7 +468,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
         '翻译的目标地区及语言种类',
         style: TextStyle(
           fontSize: 12,
-          color: isEnabled ? null : theme.colorScheme.onSurface.withOpacity(0.38),
+          color: isEnabled
+              ? null
+              : theme.colorScheme.onSurface.withValues(alpha: 0.38),
           fontFamily: AppSettings.instance.currentFontFamily,
           fontFamilyFallback: const ['sans-serif'],
         ),
@@ -443,8 +481,8 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
             color: isEnabled
-                ? theme.colorScheme.primary.withOpacity(0.08)
-                : theme.colorScheme.onSurface.withOpacity(0.08),
+                ? theme.colorScheme.primary.withValues(alpha: 0.08)
+                : theme.colorScheme.onSurface.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
           ),
           child: DropdownButton<String>(
@@ -452,7 +490,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
             underline: const SizedBox(),
             icon: const Icon(Icons.keyboard_arrow_down_rounded),
             style: TextStyle(
-              color: isEnabled ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.38),
+              color: isEnabled
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.38),
               fontWeight: FontWeight.bold,
               fontSize: 13,
               fontFamily: AppSettings.instance.currentFontFamily,
@@ -532,20 +572,30 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
       animation: AppSettings.instance,
       builder: (context, _) {
         return Scaffold(
-          backgroundColor: theme.colorScheme.background,
+          backgroundColor: theme.colorScheme.surface,
           appBar: AppBar(
-            title: const Text('系统设置', style: TextStyle(fontWeight: FontWeight.bold)),
+            title: const Text(
+              '系统设置',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             centerTitle: true,
             elevation: 0,
             backgroundColor: Colors.transparent,
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), // Bottom padding for floating bar
+            padding: const EdgeInsets.fromLTRB(
+              8,
+              8,
+              8,
+              120,
+            ), // Bottom padding for floating bar
             children: [
               // Section 1: Themes & Colors
               _buildSectionHeader(theme, '主题和外观'),
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Column(
@@ -556,9 +606,23 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
 
                       // Theme Color picker trigger with right circle preview
                       ListTile(
-                        leading: Icon(Icons.palette_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                        title: const Text('主题色', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        subtitle: const Text('系统配色，彰显个性', style: TextStyle(fontSize: 12)),
+                        leading: Icon(
+                          Icons.palette_rounded,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.7,
+                          ),
+                        ),
+                        title: const Text(
+                          '主题色',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          '系统配色，彰显个性',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         onTap: () => _showColorPickerDialog(theme),
                         trailing: GestureDetector(
                           onTap: () => _showColorPickerDialog(theme),
@@ -570,12 +634,15 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                               color: AppSettings.instance.themeColor,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: theme.brightness == Brightness.dark ? Colors.white70 : Colors.black12,
+                                color: theme.brightness == Brightness.dark
+                                    ? Colors.white70
+                                    : Colors.black12,
                                 width: 2.0,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppSettings.instance.themeColor.withOpacity(0.4),
+                                  color: AppSettings.instance.themeColor
+                                      .withValues(alpha: 0.4),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),
                                 ),
@@ -593,15 +660,29 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
 
                       // Application Font trigger
                       ListTile(
-                        leading: Icon(Icons.font_download_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                        title: const Text('应用字体', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        leading: Icon(
+                          Icons.font_download_rounded,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.7,
+                          ),
+                        ),
+                        title: const Text(
+                          '应用字体',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
                         subtitle: Text(
                           AppSettings.instance.fontModeDescription,
                           style: const TextStyle(fontSize: 12),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                        trailing: const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                        ),
                         onTap: () => _showFontSettingDialog(theme),
                       ),
                     ],
@@ -613,19 +694,40 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
               // Section 2: Cache & Storage
               _buildSectionHeader(theme, '数据和存储'),
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Column(
                   children: [
                     // 1. Cache Management Tile
                     ListTile(
-                      leading: Icon(Icons.cleaning_services_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('缓存管理', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('管理图片、网页信息与索引占用的缓存空间', style: TextStyle(fontSize: 12)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      leading: Icon(
+                        Icons.cleaning_services_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '缓存管理',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '管理图片、网页信息与索引占用的缓存空间',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const CacheManagementScreen()),
+                          MaterialPageRoute(
+                            builder: (context) => const CacheManagementScreen(),
+                          ),
                         );
                       },
                     ),
@@ -633,8 +735,19 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
 
                     // 2. Download Path Customization Tile
                     ListTile(
-                      leading: Icon(Icons.folder_shared_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('下载目录', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      leading: Icon(
+                        Icons.folder_shared_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '下载目录',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
                       subtitle: AnimatedBuilder(
                         animation: AppSettings.instance,
                         builder: (context, child) {
@@ -647,21 +760,44 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                           );
                         },
                       ),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () => _pickDirectory(context),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
 
                     // 3. Download Manager Tile
                     ListTile(
-                      leading: Icon(Icons.download_for_offline_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('下载管理', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('查看与管理已下载完成的二次元美图', style: TextStyle(fontSize: 12)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      leading: Icon(
+                        Icons.download_for_offline_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '下载管理',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '查看与管理已下载完成的二次元美图',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const DownloadManagementScreen()),
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const DownloadManagementScreen(),
+                          ),
                         );
                       },
                     ),
@@ -673,26 +809,19 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
               // Section 3: Translation
               _buildSectionHeader(theme, '翻译'),
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Column(
                   children: [
-                    ListTile(
-                      leading: Icon(Icons.translate_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('启用翻译功能', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('在作品详情页展示翻译按钮', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.enableTranslation,
-                          onChanged: (val) {
-                            AppSettings.instance.setEnableTranslation(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setEnableTranslation(!AppSettings.instance.enableTranslation);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.translate_rounded,
+                      title: '启用翻译功能',
+                      subtitle: '在作品详情页展示翻译按钮',
+                      value: AppSettings.instance.enableTranslation,
+                      onChanged: (val) =>
+                          AppSettings.instance.setEnableTranslation(val),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
 
@@ -710,102 +839,59 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
               // Section 4: Browsing
               _buildSectionHeader(theme, '浏览'),
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Column(
                   children: [
-                    ListTile(
-                      leading: Icon(Icons.all_inclusive_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('启用无尽滚动', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('适用于所有图片列表页，关闭后将使用翻页模式', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.enableInfiniteScroll,
-                          onChanged: (val) {
-                            AppSettings.instance.setEnableInfiniteScroll(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setEnableInfiniteScroll(!AppSettings.instance.enableInfiniteScroll);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.all_inclusive_rounded,
+                      title: '启用无尽滚动',
+                      subtitle: '适用于所有图片列表页，关闭后将使用翻页模式',
+                      value: AppSettings.instance.enableInfiniteScroll,
+                      onChanged: (val) =>
+                          AppSettings.instance.setEnableInfiniteScroll(val),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.grid_view_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('瀑布流显示图片信息', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('关闭后瀑布流不再显示ID和画师等图片信息', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.showGridImageInfo,
-                          onChanged: (val) {
-                            AppSettings.instance.setShowGridImageInfo(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setShowGridImageInfo(!AppSettings.instance.showGridImageInfo);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.grid_view_rounded,
+                      title: '瀑布流显示图片信息',
+                      subtitle: '关闭后瀑布流不再显示ID和画师等图片信息',
+                      value: AppSettings.instance.showGridImageInfo,
+                      onChanged: (val) =>
+                          AppSettings.instance.setShowGridImageInfo(val),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.swipe_up_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('滑动探索随机图片', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('图片详情页底部上拉可探索随机图片', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.enableOverscrollRandom,
-                          onChanged: (val) {
-                            AppSettings.instance.setEnableOverscrollRandom(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setEnableOverscrollRandom(!AppSettings.instance.enableOverscrollRandom);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.swipe_up_rounded,
+                      title: '滑动探索随机图片',
+                      subtitle: '图片详情页底部上拉可探索随机图片',
+                      value: AppSettings.instance.enableOverscrollRandom,
+                      onChanged: (val) =>
+                          AppSettings.instance.setEnableOverscrollRandom(val),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.security_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('外部链接确认弹窗', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('关闭后将不再展示安全提示弹窗', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.showJumpConfirmation,
-                          onChanged: (val) {
-                            AppSettings.instance.setShowJumpConfirmation(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setShowJumpConfirmation(!AppSettings.instance.showJumpConfirmation);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.security_rounded,
+                      title: '外部链接确认弹窗',
+                      subtitle: '关闭后将不再展示安全提示弹窗',
+                      value: AppSettings.instance.showJumpConfirmation,
+                      onChanged: (val) =>
+                          AppSettings.instance.setShowJumpConfirmation(val),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.open_in_browser_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('在App内浏览外部网页', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('关闭后将使用系统默认浏览器打开外部链接', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.browseInApp,
-                          onChanged: (val) {
-                            AppSettings.instance.setBrowseInApp(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setBrowseInApp(!AppSettings.instance.browseInApp);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.open_in_browser_rounded,
+                      title: '在App内浏览外部网页',
+                      subtitle: '关闭后将使用系统默认浏览器打开外部链接',
+                      value: AppSettings.instance.browseInApp,
+                      onChanged: (val) =>
+                          AppSettings.instance.setBrowseInApp(val),
                     ),
                   ],
                 ),
@@ -815,14 +901,36 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
               // Section 5: About
               _buildSectionHeader(theme, '关于'),
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
                 child: Column(
                   children: [
                     ListTile(
-                      leading: Icon(Icons.info_outline_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('应用版本', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('查看应用与设备详细信息', style: TextStyle(fontSize: 12)),
-                      trailing: Text('v$_appVersion', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      leading: Icon(
+                        Icons.info_outline_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '应用版本',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '查看应用与设备详细信息',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: Text(
+                        'v$_appVersion',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       onTap: () {
                         showDialog(
                           context: context,
@@ -833,65 +941,111 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                         if (AppSettings.instance.debugMode) {
                           AppSettings.instance.setDebugMode(false);
                           _longPressCount = 0;
-                          ToastHelper.show(context, '已关闭调试模式', type: ToastType.success);
+                          ToastHelper.show(
+                            context,
+                            '已关闭调试模式',
+                            type: ToastType.success,
+                          );
                         } else {
                           _longPressCount++;
                           if (_longPressCount >= 5) {
                             AppSettings.instance.setDebugMode(true);
                             _longPressCount = 0;
-                            ToastHelper.show(context, '已开启调试模式，日志开始记录', type: ToastType.success);
+                            ToastHelper.show(
+                              context,
+                              '已开启调试模式，日志开始记录',
+                              type: ToastType.success,
+                            );
                           }
                         }
                       },
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.system_update_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('自动检查更新', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('开启后，每次打开App自动检查并提示新版本', style: TextStyle(fontSize: 12)),
-                      trailing: Transform.scale(
-                        scale: 0.8,
-                        alignment: Alignment.centerRight,
-                        child: Switch(
-                          value: AppSettings.instance.autoCheckUpdate,
-                          onChanged: (val) {
-                            AppSettings.instance.setAutoCheckUpdate(val);
-                          },
-                        ),
-                      ),
-                      onTap: () {
-                        AppSettings.instance.setAutoCheckUpdate(!AppSettings.instance.autoCheckUpdate);
-                      },
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.system_update_rounded,
+                      title: '自动检查更新',
+                      subtitle: '开启后，每次打开App自动检查并提示新版本',
+                      value: AppSettings.instance.autoCheckUpdate,
+                      onChanged: (val) =>
+                          AppSettings.instance.setAutoCheckUpdate(val),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     ListTile(
-                      leading: Icon(Icons.update_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('检查更新', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('手动检查是否有最新版本', style: TextStyle(fontSize: 12)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      leading: Icon(
+                        Icons.update_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '检查更新',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '手动检查是否有最新版本',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () {
                         UpdateService.checkUpdate(force: true);
                       },
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     ListTile(
-                      leading: Icon(Icons.code_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                      title: const Text('开源仓库', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: const Text('https://github.com/moelylink/moely-mobile', style: TextStyle(fontSize: 12)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      leading: Icon(
+                        Icons.code_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '开源仓库',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'https://github.com/moelylink/moely-mobile',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
                       onTap: () async {
-                        final url = Uri.parse('https://github.com/moelylink/moely-mobile');
+                        final url = Uri.parse(
+                          'https://github.com/moelylink/moely-mobile',
+                        );
                         try {
                           if (await canLaunchUrl(url)) {
-                            await launchUrl(url, mode: LaunchMode.externalApplication);
+                            await launchUrl(
+                              url,
+                              mode: LaunchMode.externalApplication,
+                            );
                           } else {
                             if (context.mounted) {
-                              ToastHelper.show(context, '无法打开外部浏览器', type: ToastType.error);
+                              ToastHelper.show(
+                                context,
+                                '无法打开外部浏览器',
+                                type: ToastType.error,
+                              );
                             }
                           }
                         } catch (e) {
                           if (context.mounted) {
-                            ToastHelper.show(context, '打开链接出错: $e', type: ToastType.error);
+                            ToastHelper.show(
+                              context,
+                              '打开链接出错: $e',
+                              type: ToastType.error,
+                            );
                           }
                         }
                       },
@@ -903,7 +1057,9 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                 const SizedBox(height: 20),
                 _buildSectionHeader(theme, '日志'),
                 Card(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
                   child: Column(
                     children: [
                       FutureBuilder<String>(
@@ -911,10 +1067,30 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                         builder: (context, snapshot) {
                           final size = snapshot.data ?? '0 B';
                           return ListTile(
-                            leading: Icon(Icons.receipt_long_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                            title: const Text('日志大小', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            subtitle: const Text('点击可以查看日志信息', style: TextStyle(fontSize: 12)),
-                            trailing: Text(size, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            leading: Icon(
+                              Icons.receipt_long_rounded,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.7,
+                              ),
+                            ),
+                            title: const Text(
+                              '日志大小',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                            subtitle: const Text(
+                              '点击可以查看日志信息',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            trailing: Text(
+                              size,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                             onTap: () {
                               _showLogViewerDialog(context, theme);
                             },
@@ -923,25 +1099,63 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       ListTile(
-                        leading: Icon(Icons.share_rounded, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                        title: const Text('导出日志', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        subtitle: const Text('将 logs.txt 日志数据分享到其他应用', style: TextStyle(fontSize: 12)),
-                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                        leading: Icon(
+                          Icons.share_rounded,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.7,
+                          ),
+                        ),
+                        title: const Text(
+                          '导出日志',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          '将 logs.txt 日志数据分享到其他应用',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                        ),
                         onTap: () async {
                           await LogService.instance.shareLog();
                         },
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       ListTile(
-                        leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                        title: const Text('清空日志', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.redAccent)),
-                        subtitle: const Text('清空当前记录的所有日志数据', style: TextStyle(fontSize: 12)),
-                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.redAccent),
+                        leading: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.redAccent,
+                        ),
+                        title: const Text(
+                          '清空日志',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          '清空当前记录的所有日志数据',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                          color: Colors.redAccent,
+                        ),
                         onTap: () async {
                           await LogService.instance.clearLog();
                           if (mounted) {
                             setState(() {});
-                            ToastHelper.show(context, '日志已清空', type: ToastType.success);
+                            ToastHelper.show(
+                              context,
+                              '日志已清空',
+                              type: ToastType.success,
+                            );
                           }
                         },
                       ),
@@ -958,7 +1172,7 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
 
   Widget _buildSectionHeader(ThemeData theme, String title) {
     return Padding(
-      padding: const EdgeInsets.only(left: 12.0, bottom: 8.0),
+      padding: const EdgeInsets.only(left: 8.0, bottom: 8.0),
       child: Text(
         title,
         style: TextStyle(
@@ -970,6 +1184,48 @@ class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClient
       ),
     );
   }
+
+  /// 构建紧凑型开关设置项，使用实际布局尺寸包裹缩放后的 Switch 以消除左侧多余空白。
+  Widget _buildSwitchTile({
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return ListTile(
+      horizontalTitleGap: 12,
+      leading: Icon(
+        icon,
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: SizedBox(
+        width: 44,
+        height: 28,
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: Switch(
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            value: value,
+            onChanged: onChanged,
+          ),
+        ),
+      ),
+      onTap: () => onChanged(!value),
+    );
+  }
 }
 
 class _ThemeColorPickerDialog extends StatefulWidget {
@@ -977,7 +1233,8 @@ class _ThemeColorPickerDialog extends StatefulWidget {
   final Color initialThemeColor;
   final Color initialCustomColor;
   final List<Map<String, dynamic>> presetColors;
-  final Function(Color selectedColor, bool isCustomSelected, Color customColor) onApply;
+  final Function(Color selectedColor, bool isCustomSelected, Color customColor)
+  onApply;
 
   const _ThemeColorPickerDialog({
     super.key,
@@ -989,7 +1246,8 @@ class _ThemeColorPickerDialog extends StatefulWidget {
   });
 
   @override
-  State<_ThemeColorPickerDialog> createState() => _ThemeColorPickerDialogState();
+  State<_ThemeColorPickerDialog> createState() =>
+      _ThemeColorPickerDialogState();
 }
 
 class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
@@ -1011,16 +1269,16 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
 
     // Determine initial selected index
     _selectedPresetIndex = widget.presetColors.indexWhere(
-      (p) => p['color'].value == widget.initialThemeColor.value,
+      (p) => p['color'].value == widget.initialThemeColor.toARGB32(),
     );
     if (_selectedPresetIndex == -1) {
       _selectedPresetIndex = 7; // Custom
       _customColor = widget.initialThemeColor;
     }
 
-    _rController.text = _currentColor.red.toString();
-    _gController.text = _currentColor.green.toString();
-    _bController.text = _currentColor.blue.toString();
+    _rController.text = (_currentColor.r * 255).round().toString();
+    _gController.text = (_currentColor.g * 255).round().toString();
+    _bController.text = (_currentColor.b * 255).round().toString();
   }
 
   @override
@@ -1031,7 +1289,11 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
     super.dispose();
   }
 
-  void _updateColor(Color newColor, {bool updateTextFields = true, bool isPresetChange = false}) {
+  void _updateColor(
+    Color newColor, {
+    bool updateTextFields = true,
+    bool isPresetChange = false,
+  }) {
     setState(() {
       _currentColor = newColor;
       if (!isPresetChange) {
@@ -1043,9 +1305,9 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
 
     if (updateTextFields) {
       _isUpdatingFromRGB = true;
-      _rController.text = newColor.red.toString();
-      _gController.text = newColor.green.toString();
-      _bController.text = newColor.blue.toString();
+      _rController.text = (newColor.r * 255).round().toString();
+      _gController.text = (newColor.g * 255).round().toString();
+      _bController.text = (newColor.b * 255).round().toString();
       _isUpdatingFromRGB = false;
     }
   }
@@ -1073,7 +1335,13 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
     _updateColor(newColor, updateTextFields: false);
   }
 
-  Widget _buildRGBField(String label, TextEditingController controller, Color labelColor, Color activeColor, VoidCallback onChanged) {
+  Widget _buildRGBField(
+    String label,
+    TextEditingController controller,
+    Color labelColor,
+    Color activeColor,
+    VoidCallback onChanged,
+  ) {
     return TextField(
       controller: controller,
       keyboardType: TextInputType.number,
@@ -1097,14 +1365,14 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
         contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         isDense: true,
         filled: true,
-        fillColor: widget.theme.colorScheme.primary.withOpacity(0.04),
+        fillColor: widget.theme.colorScheme.primary.withValues(alpha: 0.04),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.withOpacity(0.15)),
+          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.withOpacity(0.15)),
+          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -1139,13 +1407,15 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: isSelected
-                      ? (widget.theme.brightness == Brightness.dark ? Colors.white : Colors.black87)
+                      ? (widget.theme.brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.black87)
                       : Colors.transparent,
                   width: 2.5,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: displayColor.withOpacity(0.3),
+                    color: displayColor.withValues(alpha: 0.3),
                     blurRadius: isSelected ? 8 : 4,
                     offset: const Offset(0, 2),
                   ),
@@ -1158,12 +1428,12 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
                       size: 18,
                     )
                   : (isCustom
-                      ? const Icon(
-                          Icons.blur_on_rounded,
-                          color: Colors.white70,
-                          size: 18,
-                        )
-                      : null),
+                        ? const Icon(
+                            Icons.blur_on_rounded,
+                            color: Colors.white70,
+                            size: 18,
+                          )
+                        : null),
             ),
             const SizedBox(height: 4),
             Text(
@@ -1171,7 +1441,9 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? widget.theme.colorScheme.primary : Colors.grey[600],
+                color: isSelected
+                    ? widget.theme.colorScheme.primary
+                    : Colors.grey[600],
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1188,22 +1460,42 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
     final List<Widget> row2 = [];
 
     for (int i = 0; i < 4; i++) {
-      row1.add(_buildGridItem(i, widget.presetColors[i]['name'], widget.presetColors[i]['color'], false));
+      row1.add(
+        _buildGridItem(
+          i,
+          widget.presetColors[i]['name'],
+          widget.presetColors[i]['color'],
+          false,
+        ),
+      );
     }
     for (int i = 4; i < 7; i++) {
-      row2.add(_buildGridItem(i, widget.presetColors[i]['name'], widget.presetColors[i]['color'], false));
+      row2.add(
+        _buildGridItem(
+          i,
+          widget.presetColors[i]['name'],
+          widget.presetColors[i]['color'],
+          false,
+        ),
+      );
     }
     row2.add(_buildGridItem(7, '自定义', _customColor, true));
 
     return AlertDialog(
       backgroundColor: widget.theme.colorScheme.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: 24.0,
+        vertical: 24.0,
+      ),
       title: Row(
         children: [
           Icon(Icons.palette_rounded, color: _currentColor),
           const SizedBox(width: 12),
-          const Text('主题色选取面板', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          const Text(
+            '主题色选取面板',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
         ],
       ),
       content: SizedBox(
@@ -1215,7 +1507,11 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
             children: [
               const Text(
                 '预设颜色',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
               ),
               const SizedBox(height: 12),
               Row(
@@ -1231,7 +1527,11 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
 
               const Text(
                 '调色盘',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
               ),
               const SizedBox(height: 12),
               ColorWheelPicker(
@@ -1244,7 +1544,11 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
 
               const Text(
                 'RGB 属性',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
               ),
               const SizedBox(height: 10),
               Row(
@@ -1292,7 +1596,11 @@ class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
         ),
         FilledButton(
           onPressed: () {
-            widget.onApply(_currentColor, _selectedPresetIndex == 7, _customColor);
+            widget.onApply(
+              _currentColor,
+              _selectedPresetIndex == 7,
+              _customColor,
+            );
             Navigator.pop(context);
           },
           style: FilledButton.styleFrom(
@@ -1367,10 +1675,20 @@ class ColorWheelPicker extends StatelessWidget {
           // 2. Vertical Brightness (Value) Slider
           GestureDetector(
             onPanUpdate: (details) {
-              _handleValueGesture(details.localPosition, 180.0, hue, saturation);
+              _handleValueGesture(
+                details.localPosition,
+                180.0,
+                hue,
+                saturation,
+              );
             },
             onPanDown: (details) {
-              _handleValueGesture(details.localPosition, 180.0, hue, saturation);
+              _handleValueGesture(
+                details.localPosition,
+                180.0,
+                hue,
+                saturation,
+              );
             },
             child: Container(
               width: 18,
@@ -1392,7 +1710,9 @@ class ColorWheelPicker extends StatelessWidget {
                 children: [
                   // Handle
                   Positioned(
-                    top: (1.0 - value) * 180.0 - 6, // 6 is half the height of the handle (12)
+                    top:
+                        (1.0 - value) * 180.0 -
+                        6, // 6 is half the height of the handle (12)
                     left: -3,
                     right: -3,
                     child: Container(
@@ -1402,7 +1722,11 @@ class ColorWheelPicker extends StatelessWidget {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: Colors.black45, width: 1.5),
                         boxShadow: const [
-                          BoxShadow(color: Colors.black26, blurRadius: 2, offset: Offset(0, 1)),
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 2,
+                            offset: Offset(0, 1),
+                          ),
                         ],
                       ),
                     ),
@@ -1416,7 +1740,11 @@ class ColorWheelPicker extends StatelessWidget {
     );
   }
 
-  void _handleWheelGesture(Offset localPosition, double radius, double currentValue) {
+  void _handleWheelGesture(
+    Offset localPosition,
+    double radius,
+    double currentValue,
+  ) {
     final center = Offset(radius, radius);
     final dx = localPosition.dx - center.dx;
     final dy = localPosition.dy - center.dy;
@@ -1436,8 +1764,16 @@ class ColorWheelPicker extends StatelessWidget {
     onChanged(newColor);
   }
 
-  void _handleValueGesture(Offset localPosition, double sliderHeight, double hue, double saturation) {
-    final double value = (1.0 - (localPosition.dy / sliderHeight)).clamp(0.0, 1.0);
+  void _handleValueGesture(
+    Offset localPosition,
+    double sliderHeight,
+    double hue,
+    double saturation,
+  ) {
+    final double value = (1.0 - (localPosition.dy / sliderHeight)).clamp(
+      0.0,
+      1.0,
+    );
     final newColor = HSVColor.fromAHSV(1.0, hue, saturation, value).toColor();
     onChanged(newColor);
   }
@@ -1447,10 +1783,7 @@ class ColorWheelPainter extends CustomPainter {
   final Color cursorColor;
   final Offset cursorPosition;
 
-  ColorWheelPainter({
-    required this.cursorColor,
-    required this.cursorPosition,
-  });
+  ColorWheelPainter({required this.cursorColor, required this.cursorPosition});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1477,10 +1810,7 @@ class ColorWheelPainter extends CustomPainter {
     // 2. Draw white overlay using RadialGradient to represent saturation (0 at center, 1 at edge)
     final paintSaturation = Paint()
       ..shader = RadialGradient(
-        colors: [
-          Colors.white,
-          Colors.white.withOpacity(0.0),
-        ],
+        colors: [Colors.white, Colors.white.withValues(alpha: 0.0)],
         stops: const [0.0, 1.0],
       ).createShader(Rect.fromCircle(center: center, radius: radius))
       ..blendMode = BlendMode.srcOver;
@@ -1499,7 +1829,7 @@ class ColorWheelPainter extends CustomPainter {
       cursorPosition,
       10,
       Paint()
-        ..color = Colors.black.withOpacity(0.15)
+        ..color = Colors.black.withValues(alpha: 0.15)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
     );
 
@@ -1522,7 +1852,8 @@ class ColorWheelPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant ColorWheelPainter oldDelegate) {
-    return oldDelegate.cursorColor != cursorColor || oldDelegate.cursorPosition != cursorPosition;
+    return oldDelegate.cursorColor != cursorColor ||
+        oldDelegate.cursorPosition != cursorPosition;
   }
 }
 
@@ -1541,7 +1872,8 @@ class _DirectoryBrowserDialog extends StatefulWidget {
   });
 
   @override
-  State<_DirectoryBrowserDialog> createState() => _DirectoryBrowserDialogState();
+  State<_DirectoryBrowserDialog> createState() =>
+      _DirectoryBrowserDialogState();
 }
 
 class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
@@ -1566,7 +1898,9 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
 
     try {
       if (_currentDir.existsSync()) {
-        final List<FileSystemEntity> list = _currentDir.listSync(recursive: false);
+        final List<FileSystemEntity> list = _currentDir.listSync(
+          recursive: false,
+        );
         for (final entity in list) {
           if (entity is Directory) {
             final name = p.basename(entity.path);
@@ -1575,7 +1909,12 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
             }
           }
         }
-        _subDirs.sort((a, b) => p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase()));
+        _subDirs.sort(
+          (a, b) => p
+              .basename(a.path)
+              .toLowerCase()
+              .compareTo(p.basename(b.path).toLowerCase()),
+        );
       }
     } catch (e) {
       debugPrint('Failed to list directories: $e');
@@ -1602,15 +1941,19 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: widget.theme.colorScheme.surface,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-        title: const Text('新建文件夹', style: TextStyle(fontWeight: FontWeight.bold)),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: 24.0,
+          vertical: 24.0,
+        ),
+        title: const Text(
+          '新建文件夹',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         content: SizedBox(
           width: MediaQuery.of(context).size.width * 0.85,
           child: TextField(
             controller: controller,
-            decoration: const InputDecoration(
-              hintText: '请输入文件夹名称',
-            ),
+            decoration: const InputDecoration(hintText: '请输入文件夹名称'),
           ),
         ),
         actions: [
@@ -1630,7 +1973,11 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
                   Navigator.pop(context);
                   _loadSubDirectories();
                 } catch (e) {
-                  ToastHelper.show(context, '创建文件夹失败: $e', type: ToastType.error);
+                  ToastHelper.show(
+                    context,
+                    '创建文件夹失败: $e',
+                    type: ToastType.error,
+                  );
                 }
               }
             },
@@ -1649,20 +1996,26 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
     return AlertDialog(
       backgroundColor: theme.colorScheme.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: 24.0,
+        vertical: 24.0,
+      ),
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
       contentPadding: EdgeInsets.zero,
       title: Row(
         children: [
           Icon(Icons.folder_open_rounded, color: theme.colorScheme.primary),
           const SizedBox(width: 8),
-          const Text('选择保存文件夹', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          const Text(
+            '选择保存文件夹',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
           const Spacer(),
           IconButton(
             icon: const Icon(Icons.create_new_folder_outlined, size: 20),
             onPressed: _createNewFolder,
             tooltip: '新建文件夹',
-          )
+          ),
         ],
       ),
       content: SizedBox(
@@ -1673,23 +2026,26 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: theme.colorScheme.onSurface.withOpacity(0.02),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.02),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: widget.rootDirs.map((dir) {
                     // Strictly active only when current directory is exactly equal to this root directory path
                     final isSelected = _currentDir.path == dir.path;
-                    
+
                     String displayName;
                     final lowerPath = dir.path.toLowerCase();
                     if (lowerPath == '/storage/emulated/0') {
                       displayName = '主存储空间';
-                    } else if (lowerPath.endsWith('/download') || lowerPath.endsWith('\\downloads')) {
+                    } else if (lowerPath.endsWith('/download') ||
+                        lowerPath.endsWith('\\downloads')) {
                       displayName = '下载目录 (Download)';
-                    } else if (lowerPath.endsWith('/pictures') || lowerPath.endsWith('\\pictures')) {
+                    } else if (lowerPath.endsWith('/pictures') ||
+                        lowerPath.endsWith('\\pictures')) {
                       displayName = '相册目录 (Pictures)';
-                    } else if (lowerPath.contains('com.apple.') || lowerPath.contains('application')) {
+                    } else if (lowerPath.contains('com.apple.') ||
+                        lowerPath.contains('application')) {
                       displayName = '应用沙盒';
                     } else {
                       displayName = p.basename(dir.path);
@@ -1699,7 +2055,13 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(displayName, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        label: Text(
+                          displayName,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         selected: isSelected,
                         onSelected: (selected) {
                           if (selected) {
@@ -1715,10 +2077,10 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
                 ),
               ),
             ),
-            
+
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: theme.colorScheme.onSurface.withOpacity(0.04),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.04),
               child: Row(
                 children: [
                   IconButton(
@@ -1732,7 +2094,9 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
                       style: TextStyle(
                         fontSize: 11,
                         fontFamily: 'monospace',
-                        color: theme.colorScheme.onSurface.withOpacity(0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1741,36 +2105,53 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
                 ],
               ),
             ),
-            
+
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _subDirs.isEmpty
-                      ? Center(
-                          child: Text(
-                            '无子文件夹',
-                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                  ? Center(
+                      child: Text(
+                        '无子文件夹',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.4,
                           ),
-                        )
-                      : ListView.builder(
-                          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                          itemCount: _subDirs.length,
-                          itemBuilder: (context, index) {
-                            final dir = _subDirs[index];
-                            final name = p.basename(dir.path);
-
-                            return ListTile(
-                              leading: const Icon(Icons.folder_rounded, color: Colors.amber, size: 22),
-                              title: Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                              onTap: () {
-                                setState(() {
-                                  _currentDir = dir;
-                                  _loadSubDirectories();
-                                });
-                              },
-                            );
-                          },
                         ),
+                      ),
+                    )
+                  : ListView.builder(
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      itemCount: _subDirs.length,
+                      itemBuilder: (context, index) {
+                        final dir = _subDirs[index];
+                        final name = p.basename(dir.path);
+
+                        return ListTile(
+                          leading: const Icon(
+                            Icons.folder_rounded,
+                            color: Colors.amber,
+                            size: 22,
+                          ),
+                          title: Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          onTap: () {
+                            setState(() {
+                              _currentDir = dir;
+                              _loadSubDirectories();
+                            });
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -1781,8 +2162,13 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
           onPressed: () {
             AppSettings.instance.setDownloadPath('');
             Navigator.pop(context);
-            final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-            ToastHelper.show(rootContext, '已恢复为默认公共下载目录', type: ToastType.success);
+            final rootContext =
+                UrlHandlerService.navigatorKey.currentContext ?? context;
+            ToastHelper.show(
+              rootContext,
+              '已恢复为默认公共下载目录',
+              type: ToastType.success,
+            );
           },
           child: const Text('恢复默认'),
         ),
@@ -1794,8 +2180,13 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
           onPressed: () {
             AppSettings.instance.setDownloadPath(_currentDir.path);
             Navigator.pop(context);
-            final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-            ToastHelper.show(rootContext, '下载目录已设定为: ${_currentDir.path}', type: ToastType.success);
+            final rootContext =
+                UrlHandlerService.navigatorKey.currentContext ?? context;
+            ToastHelper.show(
+              rootContext,
+              '下载目录已设定为: ${_currentDir.path}',
+              type: ToastType.success,
+            );
           },
           child: const Text('选择'),
         ),
@@ -1836,7 +2227,8 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
       if (Platform.isAndroid) {
         final androidInfo = await deviceInfo.androidInfo;
         _deviceModelStr = '${androidInfo.manufacturer} ${androidInfo.model}';
-        _osVersionStr = 'Android ${androidInfo.version.release} (API ${androidInfo.version.sdkInt})';
+        _osVersionStr =
+            'Android ${androidInfo.version.release} (API ${androidInfo.version.sdkInt})';
       } else if (Platform.isIOS) {
         final iosInfo = await deviceInfo.iosInfo;
         _deviceModelStr = iosInfo.name;
@@ -1847,7 +2239,8 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
         _osVersionStr = 'Windows ${windowsInfo.displayVersion}';
       } else {
         _deviceModelStr = Platform.localHostname;
-        _osVersionStr = '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+        _osVersionStr =
+            '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
       }
 
       // 2. Webview Version
@@ -1855,15 +2248,19 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
         String? userAgent;
         if (Platform.isAndroid) {
           try {
-            userAgent = await const MethodChannel('link.moely.mobile/app_info').invokeMethod<String>('getWebViewUserAgent');
+            userAgent = await const MethodChannel(
+              'link.moely.mobile/app_info',
+            ).invokeMethod<String>('getWebViewUserAgent');
           } catch (_) {}
         }
-        
+
         if (userAgent == null || userAgent.isEmpty || userAgent == 'null') {
           final controller = WebViewController();
           await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
           await controller.loadRequest(Uri.parse('about:blank'));
-          final jsRes = await controller.runJavaScriptReturningResult('navigator.userAgent');
+          final jsRes = await controller.runJavaScriptReturningResult(
+            'navigator.userAgent',
+          );
           userAgent = jsRes.toString().replaceAll('"', '');
         }
 
@@ -1901,14 +2298,20 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
       DateTime? lastUpdateTime;
       if (Platform.isAndroid) {
         try {
-          final Map? times = await const MethodChannel('link.moely.mobile/app_info').invokeMethod('getInstallTimes');
+          final Map? times = await const MethodChannel(
+            'link.moely.mobile/app_info',
+          ).invokeMethod('getInstallTimes');
           if (times != null) {
-            firstInstallTime = DateTime.fromMillisecondsSinceEpoch(times['firstInstallTime'] as int);
-            lastUpdateTime = DateTime.fromMillisecondsSinceEpoch(times['lastUpdateTime'] as int);
+            firstInstallTime = DateTime.fromMillisecondsSinceEpoch(
+              times['firstInstallTime'] as int,
+            );
+            lastUpdateTime = DateTime.fromMillisecondsSinceEpoch(
+              times['lastUpdateTime'] as int,
+            );
           }
         } catch (_) {}
       }
-      
+
       if (firstInstallTime == null) {
         try {
           final docDir = await getApplicationDocumentsDirectory();
@@ -1925,7 +2328,6 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
 
       _installTimeStr = formatDate(firstInstallTime);
       _updateTimeStr = formatDate(lastUpdateTime);
-
     } catch (e) {
       debugPrint('Failed to load app info details: $e');
     } finally {
@@ -1944,7 +2346,10 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       backgroundColor: theme.colorScheme.surface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: 24.0,
+        vertical: 24.0,
+      ),
       child: Container(
         width: MediaQuery.of(context).size.width * 0.85,
         padding: const EdgeInsets.all(24),
@@ -1954,7 +2359,11 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
           children: [
             Row(
               children: [
-                Icon(Icons.info_outline_rounded, color: theme.colorScheme.primary, size: 28),
+                Icon(
+                  Icons.info_outline_rounded,
+                  color: theme.colorScheme.primary,
+                  size: 28,
+                ),
                 const SizedBox(width: 12),
                 Text(
                   '应用及设备信息',
@@ -1990,10 +2399,15 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: theme.colorScheme.primary,
                 foregroundColor: theme.colorScheme.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
-              child: const Text('确定', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: const Text(
+                '确定',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
@@ -2015,17 +2429,14 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
-                color: theme.colorScheme.onSurface.withOpacity(0.5),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
           ),
         ],
@@ -2037,9 +2448,7 @@ class _AppInfoDialogState extends State<_AppInfoDialog> {
 class _FontSettingDialog extends StatefulWidget {
   final ThemeData theme;
 
-  const _FontSettingDialog({
-    required this.theme,
-  });
+  const _FontSettingDialog({required this.theme});
 
   @override
   State<_FontSettingDialog> createState() => _FontSettingDialogState();
@@ -2068,15 +2477,27 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
         if (path != null) {
           final fileName = file.name.isNotEmpty ? file.name : p.basename(path);
           // 导入字体并载入内存，但不立即切换全局字体，等待用户点击“确定”
-          final success = await AppSettings.instance.importCustomFont(path, fileName, applyImmediately: false);
+          final success = await AppSettings.instance.importCustomFont(
+            path,
+            fileName,
+            applyImmediately: false,
+          );
           if (mounted) {
             if (success) {
               setState(() {
                 _selectedMode = AppFontMode.custom;
               });
-              ToastHelper.show(context, '字体文件加载成功，请点击确定以应用', type: ToastType.success);
+              ToastHelper.show(
+                context,
+                '字体文件加载成功，请点击确定以应用',
+                type: ToastType.success,
+              );
             } else {
-              ToastHelper.show(context, '字体文件加载失败，请确保格式有效', type: ToastType.error);
+              ToastHelper.show(
+                context,
+                '字体文件加载失败，请确保格式有效',
+                type: ToastType.error,
+              );
             }
           }
         }
@@ -2144,19 +2565,29 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
           case AppFontMode.custom:
             previewFont = AppSettings.instance.customFontFamily ?? 'NotoSansSC';
             previewFallback = const ['sans-serif'];
-            previewFontLabel = customName != null ? '自定义 ($customName)' : '自定义字体';
+            previewFontLabel = customName != null
+                ? '自定义 ($customName)'
+                : '自定义字体';
             break;
         }
 
         return AlertDialog(
           backgroundColor: widget.theme.colorScheme.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 24.0),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20.0,
+            vertical: 24.0,
+          ),
           title: Row(
             children: [
               Icon(Icons.font_download_rounded, color: activeColor),
               const SizedBox(width: 12),
-              const Text('应用字体设置', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              const Text(
+                '应用字体设置',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
             ],
           ),
           content: SizedBox(
@@ -2221,7 +2652,9 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: widget.theme.colorScheme.onSurface.withOpacity(0.7),
+                          color: widget.theme.colorScheme.onSurface.withValues(
+                            alpha: 0.7,
+                          ),
                         ),
                       ),
                     ],
@@ -2232,10 +2665,14 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: widget.theme.colorScheme.onSurface.withOpacity(0.03),
+                      color: widget.theme.colorScheme.onSurface.withValues(
+                        alpha: 0.03,
+                      ),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: widget.theme.colorScheme.onSurface.withOpacity(0.09),
+                        color: widget.theme.colorScheme.onSurface.withValues(
+                          alpha: 0.09,
+                        ),
                       ),
                     ),
                     child: Column(
@@ -2262,7 +2699,8 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                             fontSize: 13,
                             height: 1.45,
                             fontWeight: FontWeight.w400,
-                            color: widget.theme.colorScheme.onSurface.withOpacity(0.85),
+                            color: widget.theme.colorScheme.onSurface
+                                .withValues(alpha: 0.85),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -2274,7 +2712,8 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                             fontFamilyFallback: previewFallback,
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
-                            color: widget.theme.colorScheme.onSurface.withOpacity(0.7),
+                            color: widget.theme.colorScheme.onSurface
+                                .withValues(alpha: 0.7),
                           ),
                         ),
                       ],
@@ -2350,22 +2789,28 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
       borderRadius: BorderRadius.circular(14),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? activeColor.withOpacity(0.08)
-              : widget.theme.colorScheme.onSurface.withOpacity(0.025),
+              ? activeColor.withValues(alpha: 0.08)
+              : widget.theme.colorScheme.onSurface.withValues(alpha: 0.025),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? activeColor : widget.theme.colorScheme.onSurface.withOpacity(0.1),
+            color: isSelected
+                ? activeColor
+                : widget.theme.colorScheme.onSurface.withValues(alpha: 0.1),
             width: isSelected ? 1.8 : 1.0,
           ),
         ),
         child: Row(
           children: [
             Icon(
-              isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-              color: isSelected ? activeColor : widget.theme.colorScheme.onSurface.withOpacity(0.4),
+              isSelected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              color: isSelected
+                  ? activeColor
+                  : widget.theme.colorScheme.onSurface.withValues(alpha: 0.4),
               size: 20,
             ),
             const SizedBox(width: 12),
@@ -2376,9 +2821,13 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                   Text(
                     title,
                     style: TextStyle(
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w600,
                       fontSize: 14,
-                      color: isSelected ? activeColor : widget.theme.colorScheme.onSurface,
+                      color: isSelected
+                          ? activeColor
+                          : widget.theme.colorScheme.onSurface,
                     ),
                   ),
                   if (subtitle != null && subtitle.isNotEmpty) ...[
@@ -2387,7 +2836,9 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                       subtitle,
                       style: TextStyle(
                         fontSize: 11,
-                        color: widget.theme.colorScheme.onSurface.withOpacity(0.6),
+                        color: widget.theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                     ),
                   ],
@@ -2413,11 +2864,13 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isSelected
-            ? activeColor.withOpacity(0.08)
-            : widget.theme.colorScheme.onSurface.withOpacity(0.025),
+            ? activeColor.withValues(alpha: 0.08)
+            : widget.theme.colorScheme.onSurface.withValues(alpha: 0.025),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isSelected ? activeColor : widget.theme.colorScheme.onSurface.withOpacity(0.1),
+          color: isSelected
+              ? activeColor
+              : widget.theme.colorScheme.onSurface.withValues(alpha: 0.1),
           width: isSelected ? 1.8 : 1.0,
         ),
       ),
@@ -2430,8 +2883,14 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
             child: Row(
               children: [
                 Icon(
-                  isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-                  color: isSelected ? activeColor : widget.theme.colorScheme.onSurface.withOpacity(0.4),
+                  isSelected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: isSelected
+                      ? activeColor
+                      : widget.theme.colorScheme.onSurface.withValues(
+                          alpha: 0.4,
+                        ),
                   size: 20,
                 ),
                 const SizedBox(width: 12),
@@ -2442,9 +2901,13 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                       Text(
                         '自定义字体',
                         style: TextStyle(
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w600,
                           fontSize: 14,
-                          color: isSelected ? activeColor : widget.theme.colorScheme.onSurface,
+                          color: isSelected
+                              ? activeColor
+                              : widget.theme.colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -2454,7 +2917,9 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                             : '支持导入本地 .ttf 或 .otf 格式文件',
                         style: TextStyle(
                           fontSize: 11,
-                          color: widget.theme.colorScheme.onSurface.withOpacity(0.6),
+                          color: widget.theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                     ],
@@ -2471,20 +2936,40 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                 child: OutlinedButton.icon(
                   onPressed: _isImporting ? null : _pickAndImportFont,
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                    side: BorderSide(color: activeColor.withOpacity(0.35)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 6,
+                      horizontal: 10,
+                    ),
+                    side: BorderSide(
+                      color: activeColor.withValues(alpha: 0.35),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   icon: _isImporting
                       ? SizedBox(
                           width: 12,
                           height: 12,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: activeColor),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: activeColor,
+                          ),
                         )
-                      : Icon(hasCustom ? Icons.refresh_rounded : Icons.file_upload_outlined, size: 15, color: activeColor),
+                      : Icon(
+                          hasCustom
+                              ? Icons.refresh_rounded
+                              : Icons.file_upload_outlined,
+                          size: 15,
+                          color: activeColor,
+                        ),
                   label: Text(
                     hasCustom ? '更换字体文件' : '导入字体 (.ttf/.otf)',
-                    style: TextStyle(fontSize: 11, color: activeColor, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: activeColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -2492,14 +2977,22 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: '清除自定义字体',
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 18,
+                    color: Colors.redAccent,
+                  ),
                   onPressed: () async {
                     await AppSettings.instance.removeCustomFont();
                     setState(() {
                       _selectedMode = AppFontMode.noto;
                     });
                     if (mounted) {
-                      ToastHelper.show(context, '已清除自定义字体', type: ToastType.info);
+                      ToastHelper.show(
+                        context,
+                        '已清除自定义字体',
+                        type: ToastType.info,
+                      );
                     }
                   },
                 ),
@@ -2511,4 +3004,3 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
     );
   }
 }
-

@@ -82,14 +82,40 @@ class HtmlParserService {
       final totalMatch = totalRegex.firstMatch(block);
       final total = totalMatch?.group(1);
       
-      // 4. Extract Author and Platform (Supports optional '@' prefix for both new and old formats)
+      // 4. Extract Title from widget-tags (fallback to img alt)
+      String? title;
+      final widgetTitleMatch = RegExp(
+        r'''<div\s+class=["']?widget-tags["']?[^>]*>([\s\S]*?)<br\s*/?>''',
+        caseSensitive: false,
+      ).firstMatch(block);
+      if (widgetTitleMatch != null) {
+        final rawTitle = widgetTitleMatch
+            .group(1)!
+            .replaceAll(RegExp(r'<[^>]*>'), '')
+            .trim();
+        if (rawTitle.isNotEmpty) {
+          title = _decodeHtmlEntities(rawTitle);
+        }
+      }
+      if (title == null || title.isEmpty) {
+        final altMatch = RegExp(r'''alt=["']([^"']+)["']''', caseSensitive: false).firstMatch(block);
+        if (altMatch != null) {
+          final rawAlt = altMatch.group(1)!.trim();
+          if (rawAlt.isNotEmpty) {
+            title = _decodeHtmlEntities(rawAlt);
+          }
+        }
+      }
+
+      // 5. Extract Author and Platform (Supports optional '@' prefix for both new and old formats)
       final authorRegex = RegExp(r'By\s+(Pixiv|Twitter)\s+@?([^<]+)');
       final authorMatch = authorRegex.firstMatch(block);
       final category = authorMatch?.group(1) ?? 'Other';
-      final user = authorMatch?.group(2)?.trim() ?? 'Unknown';
+      final user = _decodeHtmlEntities(authorMatch?.group(2)?.trim() ?? 'Unknown');
       
       list.add(MoelyImage(
         id: id,
+        title: title,
         user: user,
         category: category,
         urls: urls,
@@ -367,11 +393,18 @@ class HtmlParserService {
             user = user.substring(1).trim();
           }
 
+          // Get title from Algolia hit
+          String? title = hit['title']?.toString().trim();
+          if (title != null && title.isNotEmpty) {
+            title = title.replaceAll(RegExp(r'\s*\|\s*萌哩.*$'), '').trim();
+          }
+
           // Get image preview URL or fallback
           final String thumbUrl = hit['image'] ?? 'https://www.moely.link/assets/img/favicon.png';
 
           list.add(MoelyImage(
             id: pageId,
+            title: (title != null && title.isNotEmpty) ? title : null,
             user: user,
             category: category,
             urls: thumbUrl,
@@ -632,5 +665,44 @@ class HtmlParserService {
     } catch (e) {
       rethrow;
     }
+  }
+
+  /// Decode common named and numeric HTML character entities
+  static String _decodeHtmlEntities(String input) {
+    var output = input;
+    const entities = {
+      '&nbsp;': ' ',
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&#39;': "'",
+      '&#039;': "'",
+      '&apos;': "'",
+      '&mdash;': '—',
+      '&ndash;': '–',
+      '&hellip;': '…',
+      '&mldr;': '…',
+      '&middot;': '·',
+      '&ldquo;': '“',
+      '&rdquo;': '”',
+      '&lsquo;': '‘',
+      '&rsquo;': '’',
+    };
+
+    entities.forEach((entity, value) {
+      output = output.replaceAll(entity, value);
+    });
+
+    output = output.replaceAllMapped(RegExp(r'&#(\d+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '');
+      return code != null ? String.fromCharCode(code) : match.group(0)!;
+    });
+    output = output.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '', radix: 16);
+      return code != null ? String.fromCharCode(code) : match.group(0)!;
+    });
+
+    return output;
   }
 }

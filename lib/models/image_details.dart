@@ -1,3 +1,45 @@
+class RelatedWork {
+  final String id;
+  final String title;
+  final String thumb;
+  final String artist;
+  final String category;
+  final int score;
+
+  const RelatedWork({
+    required this.id,
+    required this.title,
+    required this.thumb,
+    required this.artist,
+    this.category = 'Other',
+    required this.score,
+  });
+
+  factory RelatedWork.fromJson(Map<String, dynamic> json) {
+    return RelatedWork(
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      thumb: json['thumb']?.toString() ?? '',
+      artist: json['artist']?.toString() ?? '',
+      category: json['category']?.toString() ?? 'Other',
+      score: (json['score'] is num)
+          ? (json['score'] as num).toInt()
+          : int.tryParse(json['score']?.toString() ?? '') ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'thumb': thumb,
+      'artist': artist,
+      'category': category,
+      'score': score,
+    };
+  }
+}
+
 class ImageDetails {
   final String id;
   final String title;
@@ -13,6 +55,7 @@ class ImageDetails {
   final String user; // Artist/User parsed from HTML (e.g. @beni_0214)
   final String? artistUid; // Optional Artist UID for linking to artist profile
   final bool hasArtistPage; // Whether the artist has an artist page (> minArtistCount)
+  final List<RelatedWork> relatedWorks;
   String? translatedText;
 
   ImageDetails({
@@ -30,6 +73,7 @@ class ImageDetails {
     required this.user,
     this.artistUid,
     this.hasArtistPage = false,
+    this.relatedWorks = const [],
     this.translatedText,
   });
 
@@ -49,6 +93,7 @@ class ImageDetails {
       'user': user,
       'artistUid': artistUid,
       'hasArtistPage': hasArtistPage,
+      'relatedWorks': relatedWorks.map((e) => e.toJson()).toList(),
       'translatedText': translatedText,
     };
   }
@@ -69,6 +114,11 @@ class ImageDetails {
       user: json['user'] ?? 'Unknown',
       artistUid: json['artistUid'],
       hasArtistPage: json['hasArtistPage'] ?? false,
+      relatedWorks: (json['relatedWorks'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(RelatedWork.fromJson)
+              .toList() ??
+          const [],
       translatedText: json['translatedText'],
     );
   }

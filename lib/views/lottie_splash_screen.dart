@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
@@ -16,6 +17,7 @@ class LottieSplashScreen extends StatefulWidget {
 
 class _LottieSplashScreenState extends State<LottieSplashScreen> with TickerProviderStateMixin {
   late final AnimationController _lottieController;
+  Timer? _fallbackTimer;
   bool _navigated = false;
 
   @override
@@ -27,43 +29,67 @@ class _LottieSplashScreenState extends State<LottieSplashScreen> with TickerProv
         _navigateToHome();
       }
     });
+
+    // 兜底安全阀（2500ms）：若动画帧或资源解析异常未触发 completed 回调，自动进入下一页，严防黑屏驻留
+    _fallbackTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted && !_navigated) {
+        debugPrint('[LottieSplash] Fallback timer triggered navigation');
+        _navigateToHome();
+      }
+    });
   }
 
   Future<void> _navigateToHome() async {
     if (_navigated || !mounted) return;
     _navigated = true;
+    _fallbackTimer?.cancel();
 
-    // Await background bootstrap completion (in most cases already finished during 3s lottie playback)
+    // 等待后台初始化完成，施加硬熔断
     try {
-      await AppBootstrapService.start().timeout(const Duration(seconds: 5));
+      await AppBootstrapService.start().timeout(const Duration(seconds: 3));
     } catch (e) {
       debugPrint('[LottieSplash] Bootstrap wait timeout or error: $e');
     }
 
     if (!mounted) return;
 
-    final isLoggedIn = AuthService.instance.isLoggedIn;
-    final targetScreen = isLoggedIn ? HomeScreen() : const LoginScreen();
+    Widget targetScreen;
+    try {
+      final isLoggedIn = AuthService.instance.isLoggedIn;
+      targetScreen = isLoggedIn ? HomeScreen() : const LoginScreen();
+      AuthService.instance.isReadyForTransitions = true;
+    } catch (e) {
+      debugPrint('[LottieSplash] Error resolving auth state: $e');
+      targetScreen = HomeScreen();
+    }
 
-    AuthService.instance.isReadyForTransitions = true;
+    if (!mounted) return;
 
-    Navigator.of(context).pushAndRemoveUntil(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: animation,
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 600),
-      ),
-      (route) => false,
-    );
+    try {
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(
+              opacity: animation,
+              child: child,
+            );
+          },
+          transitionDuration: const Duration(milliseconds: 500),
+        ),
+        (route) => false,
+      );
+    } catch (e) {
+      debugPrint('[LottieSplash] Navigation push failed, using direct replacement: $e');
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => targetScreen),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _fallbackTimer?.cancel();
     _lottieController.dispose();
     super.dispose();
   }
@@ -96,10 +122,17 @@ class _LottieSplashScreenState extends State<LottieSplashScreen> with TickerProv
                 'assets/moely_loader.json',
                 controller: _lottieController,
                 fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) {
+                  debugPrint('[LottieSplash] Error loading moely_loader.json: $error');
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _navigateToHome();
+                  });
+                  return const SizedBox();
+                },
                 onLoaded: (composition) {
                   _lottieController.duration = composition.duration;
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && !_lottieController.isAnimating) {
+                    if (mounted && !_lottieController.isAnimating && !_navigated) {
                       _lottieController.forward(from: 0.0);
                     }
                   });

@@ -180,6 +180,75 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
     }
   }
 
+  void _showManualAddGuide() {
+    if (!mounted) return;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final guidance = _getRomGuidance();
+    final romType = _romInfo?['romType'] ?? 'other';
+    final isColoros = romType == 'coloros';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+          title: Row(
+            children: [
+              Icon(Icons.touch_app_rounded, color: theme.colorScheme.primary, size: 24),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('请手动添加小组件', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: MediaQuery.of(context).size.width * 0.85,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      isColoros
+                          ? '您的 OPPO/OnePlus/Realme 系统限制了第三方应用自动弹出添加小组件对话框，需要手动从桌面添加。'
+                          : '您的 vivo/iQOO 系统限制了第三方应用自动弹出添加小组件对话框，需要手动从桌面添加。',
+                      style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withValues(alpha: 0.75)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '手动添加步骤：',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    guidance.manualSteps,
+                    style: TextStyle(fontSize: 13, height: 1.6, color: theme.colorScheme.onSurface.withValues(alpha: 0.75)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('知道了', style: TextStyle(color: isDark ? Colors.white70 : Colors.black54)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _showPermissionGuidanceDialog({
     required String title,
     bool isStartupPrompt = false,
@@ -220,7 +289,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.1),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -248,7 +317,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.5,
-                    color: theme.colorScheme.onSurface.withOpacity(0.75),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -266,7 +335,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.5,
-                    color: theme.colorScheme.onSurface.withOpacity(0.75),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
                   ),
                 ),
               ],
@@ -305,18 +374,24 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
       return;
     }
 
-    final hasPermission = await WidgetService.checkShortcutPermission();
-    if (!hasPermission) {
-      if (!mounted) return;
-      _showPermissionGuidanceDialog(
-        title: '需要桌面快捷方式权限',
-      );
+    final romType = _romInfo?['romType'] ?? 'other';
+
+    // ColorOS / OriginOS：Launcher 有 widget 白名单机制（WidgetControlHelper），
+    // 第三方 app 默认不在白名单中，requestPinAppWidget 会被 AddItemActivity 在 onCreate 阶段
+    // 直接静默 finish()，无法触发系统弹窗。直接走手动引导。
+    if (romType == 'coloros' || romType == 'originos') {
+      _showManualAddGuide();
       return;
     }
 
-    // 等待至少两帧，确保此前所有 BottomSheet/Dialog 的关闭动画已结束、
-    // Activity window focus 已完整归还前台。部分国产 Launcher（ColorOS/OriginOS）
-    // 会在 Binder 侧检测 caller 的前台状态，focus 空窗期内调用会被静默拒绝。
+    final hasPermission = await WidgetService.checkShortcutPermission();
+    if (!hasPermission) {
+      if (!mounted) return;
+      _showPermissionGuidanceDialog(title: '需要桌面快捷方式权限');
+      return;
+    }
+
+    // 等待 BottomSheet/Dialog 关闭动画结束，确保 Activity window focus 完全归还
     await Future.delayed(const Duration(milliseconds: 320));
     if (!mounted) return;
 
@@ -324,105 +399,8 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
     final success = await WidgetService.pinWidget(providerName);
     print('[WidgetStoreScreen] pinWidget returned: $success');
     if (mounted) {
-      final romType = _romInfo?['romType'] ?? 'other';
-      final isLayoutLockRisk = romType == 'coloros' || romType == 'originos';
-
       if (success) {
-        if (isLayoutLockRisk) {
-          // ColorOS/OriginOS 上 requestPinAppWidget 即使返回 true，
-          // 若用户开启了「锁定桌面布局」AddItemActivity 也会立即 finish() 且静默无响应。
-          // 在此主动引导用户排查锁定布局，同时告知正常情况下应出现的弹窗位置。
-          final guidance = _getRomGuidance();
-          showDialog(
-            context: context,
-            builder: (context) {
-              final theme = Theme.of(context);
-              final isDark = theme.brightness == Brightness.dark;
-              return AlertDialog(
-                backgroundColor: theme.colorScheme.surface,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-                title: Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded, color: theme.colorScheme.primary, size: 22),
-                    const SizedBox(width: 8),
-                    const Expanded(child: Text('已发送添加请求', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
-                  ],
-                ),
-                content: SizedBox(
-                  width: MediaQuery.of(context).size.width * 0.85,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '已向系统发送小组件添加请求。若屏幕上出现了「添加到桌面」确认弹窗，请点击添加即可。\n',
-                          style: TextStyle(fontSize: 13, height: 1.5, color: theme.colorScheme.onSurface),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.orange.withOpacity(0.3)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 18),
-                                  SizedBox(width: 6),
-                                  Text('没有弹出确认窗口？', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.orange)),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                guidance.permissionDesc,
-                                style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withOpacity(0.8)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '或者直接手动添加：',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          guidance.manualSteps,
-                          style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text('知道了', style: TextStyle(color: isDark ? Colors.white70 : Colors.black54)),
-                  ),
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      WidgetService.openShortcutPermissionSettings();
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.colorScheme.primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text('检查权限与锁定'),
-                  ),
-                ],
-              );
-            },
-          );
-        } else {
-          ToastHelper.show(context, '请在系统底部弹窗中点击「添加」即可固定到桌面', type: ToastType.success);
-        }
+        ToastHelper.show(context, '请在系统底部弹窗中点击「添加」即可固定到桌面', type: ToastType.success);
       } else {
         final guidance = _getRomGuidance();
         final isSpecificRom = _romInfo != null && _romInfo!['romType'] != 'other';
@@ -498,7 +476,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.2),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 15,
                 offset: const Offset(0, -5),
               ),
@@ -514,7 +492,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withOpacity(0.15),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -528,7 +506,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
               const SizedBox(height: 8),
               Text(
                 '萌哩每日一图提供两种不同比例的桌面小组件',
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
@@ -582,7 +560,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
+                    color: Colors.black.withValues(alpha: 0.2),
                     blurRadius: 15,
                     offset: const Offset(0, -5),
                   ),
@@ -598,7 +576,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withOpacity(0.15),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -617,7 +595,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                     const SizedBox(height: 8),
                     Text(
                       '解锁后可在桌面开启可爱的互动宠物角色，支持喂食、贴贴互动、状态展示等丰富特效！',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.6), height: 1.5),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6), height: 1.5),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
@@ -665,7 +643,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                     const SizedBox(height: 8),
                     Text(
                       '您可以直接将其添加到您的手机桌面，并开始与可爱的萌宠互动！',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
@@ -693,6 +671,178 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
     );
   }
 
+  void _showColorCardOptions(BuildContext context, ThemeData theme, bool isDark) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 15,
+                offset: const Offset(0, -5),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                '色彩灵感卡 (4 × 1)',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '每日提取精选插画的主题灵感色板，桌面点击一键复制色值',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+
+              // Mock Preview of the 4x1 Color Card Widget
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E1E24),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    // Mock Thumbnail
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF9800).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.palette_rounded, color: Color(0xFFFF9800), size: 24),
+                    ),
+                    const SizedBox(width: 10),
+                    // Right Content
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: const [
+                              Text(
+                                '色彩灵感',
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                              ),
+                              SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '画师: 精选插画',
+                                  style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 10),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Text(
+                                '点色块复制',
+                                style: TextStyle(color: Color(0x77FFFFFF), fontSize: 9),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          // 5 Color Swatches
+                          Row(
+                            children: const [
+                              _ColorSwatchPreview(color: Color(0xFFFF7675), hex: '#FF7675'),
+                              SizedBox(width: 4),
+                              _ColorSwatchPreview(color: Color(0xFF74B9FF), hex: '#74B9FF'),
+                              SizedBox(width: 4),
+                              _ColorSwatchPreview(color: Color(0xFF55EFC4), hex: '#55EFC4'),
+                              SizedBox(width: 4),
+                              _ColorSwatchPreview(color: Color(0xFFFDCB6E), hex: '#FDCB6E'),
+                              SizedBox(width: 4),
+                              _ColorSwatchPreview(color: Color(0xFFA29BFE), hex: '#A29BFE'),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Feature details list
+              _buildFeatureRow(theme, Icons.auto_awesome_rounded, '自动提取', '每日自动量化提取当日精选二次元插画的 5 个主色调'),
+              const SizedBox(height: 10),
+              _buildFeatureRow(theme, Icons.touch_app_rounded, '桌面取色', '在手机桌面上轻触任一色块，HEX 格式色值直接写入剪贴板'),
+              const SizedBox(height: 10),
+              _buildFeatureRow(theme, Icons.image_search_rounded, '反查原图', '点击左侧缩略图直达原图详情页，查看大图与画师主页'),
+              const SizedBox(height: 24),
+
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _handlePinWidget('ColorCardWidgetProvider', '色彩灵感卡');
+                },
+                icon: const Icon(Icons.add_to_home_screen_rounded),
+                label: const Text('添加到桌面 (4 × 1)', style: TextStyle(fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: theme.colorScheme.primary,
+                  foregroundColor: theme.colorScheme.onPrimary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFeatureRow(ThemeData theme, IconData icon, String title, String desc) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: theme.colorScheme.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              const SizedBox(height: 2),
+              Text(desc, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.6), height: 1.3)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildOptionCard({
     required ThemeData theme,
     required bool isDark,
@@ -710,14 +860,14 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: theme.colorScheme.onSurface.withOpacity(0.06)),
+          border: Border.all(color: theme.colorScheme.onSurface.withValues(alpha: 0.06)),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
+                color: color.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, color: color, size: 24),
@@ -734,12 +884,12 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.3)),
+            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withValues(alpha: 0.3)),
           ],
         ),
       ),
@@ -787,7 +937,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
         'desc': '聚合当日最火二次元插画的配色色卡方案，一键复制十六进制灵感配色。',
         'size': '4 × 1',
         'downloads': '4,300',
-        'price': '10 萌豆',
+        'price': '免费',
         'color': const Color(0xFFFF9800),
         'icon': Icons.color_lens_rounded,
         'type': 'color_card',
@@ -807,7 +957,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('小部件商城', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('小组件商城', style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -833,7 +983,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
           // Banner Section
           SliverToBoxAdapter(
             child: Container(
-              margin: const EdgeInsets.all(16),
+              margin: const EdgeInsets.fromLTRB(8, 16, 8, 16),
               height: 150,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -847,7 +997,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
-                    color: theme.colorScheme.primary.withOpacity(0.3),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.3),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -861,7 +1011,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                     child: Icon(
                       Icons.widgets_rounded,
                       size: 160,
-                      color: Colors.white.withOpacity(0.12),
+                      color: Colors.white.withValues(alpha: 0.12),
                     ),
                   ),
                   Padding(
@@ -877,7 +1027,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                         const SizedBox(height: 8),
                         Text(
                           '下载并设置 iOS & Android 原生桌面小部件，精美二次元插图一触即达。',
-                          style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 11, height: 1.4),
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, height: 1.4),
                         ),
                       ],
                     ),
@@ -889,7 +1039,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
 
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Text(
                 '精选小部件',
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -901,7 +1051,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
 
           // Widgets list
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
@@ -928,7 +1078,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                             width: 64,
                             height: 64,
                             decoration: BoxDecoration(
-                              color: color.withOpacity(0.12),
+                              color: color.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: Icon(icon, color: color, size: 28),
@@ -951,12 +1101,12 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: theme.colorScheme.onSurface.withOpacity(0.06),
+                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
                                         size,
-                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
                                       ),
                                     ),
                                   ],
@@ -966,18 +1116,18 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                   desc,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: theme.colorScheme.onSurface.withOpacity(0.5),
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                                     height: 1.4,
                                   ),
                                 ),
                                 const SizedBox(height: 12),
                                 Row(
                                   children: [
-                                    Icon(Icons.download_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                                    Icon(Icons.download_rounded, size: 14, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
                                     const SizedBox(width: 4),
                                     Text(
                                       '$downloads 下载',
-                                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
                                     ),
                                     const Spacer(),
                                     FilledButton(
@@ -992,6 +1142,8 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                           } else {
                                             _showGalleryConfigOptions(context, theme, isDark);
                                           }
+                                        } else if (type == 'color_card') {
+                                          _showColorCardOptions(context, theme, isDark);
                                         } else {
                                           final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
                                           ToastHelper.show(rootContext, '$title 小部件正在开发中，敬请期待！', type: ToastType.warning);
@@ -1061,7 +1213,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withOpacity(0.15),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1094,7 +1246,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                     children: [
                       Text(
                         '显示模式：',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
@@ -1166,7 +1318,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                         ? Center(
                             child: Text(
                               '暂未添加图片，请从上方选择图片',
-                              style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                              style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
                             ),
                           )
                         : GridView.builder(
@@ -1192,7 +1344,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                               httpHeaders: UserAgentService.headers,
                                               fit: BoxFit.cover,
                                               placeholder: (context, url) => Container(
-                                                color: Colors.grey.withOpacity(0.2),
+                                                color: Colors.grey.withValues(alpha: 0.2),
                                                 child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                                               ),
                                               errorWidget: (context, url, error) => const Icon(Icons.broken_image),
@@ -1450,7 +1602,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                         httpHeaders: UserAgentService.headers,
                                         fit: BoxFit.cover,
                                         placeholder: (context, url) => Container(
-                                          color: Colors.grey.withOpacity(0.2),
+                                          color: Colors.grey.withValues(alpha: 0.2),
                                           child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                                         ),
                                         errorWidget: (context, url, error) => const Icon(Icons.broken_image),
@@ -1494,5 +1646,29 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
     );
 
     return result ?? [];
+  }
+}
+
+class _ColorSwatchPreview extends StatelessWidget {
+  final Color color;
+  final String hex;
+
+  const _ColorSwatchPreview({required this.color, required this.hex});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Tooltip(
+        message: hex,
+        child: Container(
+          height: 22,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 0.5),
+          ),
+        ),
+      ),
+    );
   }
 }

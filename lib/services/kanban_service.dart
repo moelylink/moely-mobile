@@ -37,7 +37,7 @@ class KanbanService extends ChangeNotifier {
   KanbanService._();
 
   static const MethodChannel _widgetChannel = MethodChannel('link.moely.mobile/widget');
-  final SupabaseClient _supabase = Supabase.instance.client;
+  SupabaseClient get _supabase => Supabase.instance.client;
 
   KanbanState _currentState = KanbanState.idle;
   int _dailyTouches = 0;
@@ -168,6 +168,24 @@ class KanbanService extends ChangeNotifier {
     }
   }
 
+  /// 获取当前看板娘状态与皮肤所对应的资源图片路径（供桌面小部件加载使用）
+  String get currentPetAssetPath {
+    final skin = _currentSkin;
+    if (isHungry && _currentState == KanbanState.idle) {
+      return 'assets/pet/$skin/hungry.webp';
+    }
+    switch (_currentState) {
+      case KanbanState.idle:
+        return 'assets/pet/$skin/play.webp';
+      case KanbanState.studying:
+        return 'assets/pet/$skin/work.webp';
+      case KanbanState.sleeping:
+        return 'assets/pet/$skin/sleep.webp';
+      case KanbanState.eating:
+        return 'assets/pet/$skin/eating.webp';
+    }
+  }
+
   /// Initialize and load settings from disk
   Future<void> init() async {
     try {
@@ -273,6 +291,7 @@ class KanbanService extends ChangeNotifier {
       }
       AuthService.instance.addListener(_onAuthStatusChanged);
       notifyListeners();
+      _syncToNativeWidget();
     } catch (e) {
       debugPrint('Failed to initialize KanbanService: $e');
     }
@@ -1041,11 +1060,12 @@ class KanbanService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sync the current state text and emoji to native Android widget
+  /// Sync the current state text and character image to native Android widget
   Future<void> _syncToNativeWidget() async {
     if (!WidgetService.isPlatformAndroid) return;
     try {
       await _widgetChannel.invokeMethod('updatePetStatus', {
+        'assetPath': currentPetAssetPath,
         'emoji': stateEmoji,
         'bubbleText': _currentBubbleText,
       });

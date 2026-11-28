@@ -48,19 +48,19 @@ class FloatingPaginationPill extends StatelessWidget {
                 Text(
                   '可输入范围：1 ~ $totalPages (当前第 $currentPage 页)',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface.withOpacity(0.6),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
                 Container(
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withOpacity(0.04),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.04),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: errorMessage != null
                           ? Colors.redAccent
-                          : theme.colorScheme.primary.withOpacity(0.2),
+                          : theme.colorScheme.primary.withValues(alpha: 0.2),
                       width: 1,
                     ),
                   ),
@@ -101,7 +101,7 @@ class FloatingPaginationPill extends StatelessWidget {
               onPressed: () => Navigator.pop(dialogContext),
               child: Text(
                 '取消',
-                style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
               ),
             ),
             ElevatedButton(
@@ -156,15 +156,15 @@ class FloatingPaginationPill extends StatelessWidget {
               child: Center(
                 child: Material(
                   elevation: 8,
-                  shadowColor: Colors.black.withOpacity(0.2),
+                  shadowColor: Colors.black.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(30.0),
-                  color: theme.colorScheme.surface.withOpacity(0.85),
+                  color: theme.colorScheme.surface.withValues(alpha: 0.85),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(30.0),
                       border: Border.all(
-                        color: theme.colorScheme.outline.withOpacity(0.1),
+                        color: theme.colorScheme.outline.withValues(alpha: 0.1),
                       ),
                     ),
                     child: Row(

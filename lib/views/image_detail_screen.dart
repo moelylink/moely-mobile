@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
@@ -43,23 +44,21 @@ class ImageDetailScreen extends StatefulWidget {
     _globalIndexList = null;
   }
 
-  const ImageDetailScreen({
-    super.key,
-    required this.image,
-  });
+  const ImageDetailScreen({super.key, required this.image});
 
   @override
   State<ImageDetailScreen> createState() => _ImageDetailScreenState();
 }
 
-class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTickerProviderStateMixin {
+class _ImageDetailScreenState extends State<ImageDetailScreen>
+    with SingleTickerProviderStateMixin {
   late MoelyImage _currentImage;
   ImageDetails? _details;
   bool _isLoadingDetails = true;
   bool _hasDetailsError = false;
   Set<String> _favoritedImageUrls = {};
   bool _isThumbnailCached = false;
-  
+
   // Translation state
   bool _isTranslating = false;
   bool _isTranslated = false;
@@ -90,15 +89,18 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
   final Set<String> _randomImageUrlsToEvict = {};
 
   String get _displayTitle {
-    final id = _currentImage.id.isNotEmpty ? _currentImage.id : (_details?.id ?? '');
-    
+    final id = _currentImage.id.isNotEmpty
+        ? _currentImage.id
+        : (_details?.id ?? '');
+
     if (_details != null && _details!.title.isNotEmpty) {
       var t = _details!.title.trim();
       // Clean any trailing literal dots ('...' or '…') from scraped titles
       t = t.replaceAll(RegExp(r'[\.…]+$'), '').trim();
 
       // If title starts with "ID:" or "ID："
-      if (t.toLowerCase().startsWith('id:') || t.toLowerCase().startsWith('id：')) {
+      if (t.toLowerCase().startsWith('id:') ||
+          t.toLowerCase().startsWith('id：')) {
         // If full id is known and title does not contain the full id (e.g. truncated ID: 20586913998943...), replace with full ID
         if (id.isNotEmpty) {
           return 'ID: $id';
@@ -145,10 +147,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
-    
+
     final offset = _scrollController.offset;
     final maxScroll = _scrollController.position.maxScrollExtent;
-    
+
     // Detect overscroll at the bottom
     if (AppSettings.instance.enableOverscrollRandom && offset > maxScroll) {
       final overscroll = offset - maxScroll;
@@ -167,7 +169,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         });
       }
     }
-    
+
     // Detect overscroll at the top (only allowed when previous history exists)
     if (_hasPrevImage && offset < 0) {
       final overscroll = -offset;
@@ -190,7 +192,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
   Future<void> _checkThumbnailCache() async {
     try {
-      final fileInfo = await AppImageCacheManager().getFileFromCache(_currentImage.urls);
+      final fileInfo = await AppImageCacheManager().getFileFromCache(
+        _currentImage.urls,
+      );
       if (mounted) {
         setState(() {
           _isThumbnailCached = fileInfo != null;
@@ -205,10 +209,16 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     }
   }
 
-  Widget _buildPlaceholder(BuildContext context, String url, int index, ThemeData theme, Color platformColor) {
+  Widget _buildPlaceholder(
+    BuildContext context,
+    String url,
+    int index,
+    ThemeData theme,
+    Color platformColor,
+  ) {
     final plainPlaceholder = Container(
       height: 250,
-      color: theme.colorScheme.surfaceVariant,
+      color: theme.colorScheme.surfaceContainerHighest,
       alignment: Alignment.center,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -218,7 +228,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
           Text(
             '正在加载',
             style: TextStyle(
-              color: theme.colorScheme.onSurfaceVariant.withOpacity(0.7),
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
               fontSize: 12,
               decoration: TextDecoration.none,
             ),
@@ -243,9 +253,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
               borderRadius: BorderRadius.circular(20),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                child: Container(
-                  color: Colors.black.withOpacity(0.4),
-                ),
+                child: Container(color: Colors.black.withValues(alpha: 0.4)),
               ),
             ),
           ),
@@ -260,9 +268,12 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                   ),
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.5),
+                      color: Colors.black.withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
@@ -287,7 +298,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         child: AnimatedCrossFade(
           firstChild: plainPlaceholder,
           secondChild: blurredThumbnailPlaceholder,
-          crossFadeState: _isThumbnailCached ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          crossFadeState: _isThumbnailCached
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
           duration: const Duration(milliseconds: 300),
           firstCurve: Curves.easeInOut,
           secondCurve: Curves.easeInOut,
@@ -296,10 +309,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       );
     }
 
-    return Material(
-      type: MaterialType.transparency,
-      child: plainPlaceholder,
-    );
+    return Material(type: MaterialType.transparency, child: plainPlaceholder);
   }
 
   Future<void> _checkHistoryStatus() async {
@@ -312,18 +322,22 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
   }
 
   Future<List<MoelyImage>> _getOrFetchIndexList() async {
-    if (ImageDetailScreen._globalIndexList != null && ImageDetailScreen._globalIndexList!.isNotEmpty) {
+    if (ImageDetailScreen._globalIndexList != null &&
+        ImageDetailScreen._globalIndexList!.isNotEmpty) {
       return ImageDetailScreen._globalIndexList!;
     }
-    
+
     final supportDir = await getApplicationSupportDirectory();
     final cacheFile = File('${supportDir.path}/global_index_cache.json');
-    
+
     if (await cacheFile.exists()) {
       try {
         final content = await cacheFile.readAsString();
         final List<dynamic> listData = json.decode(content);
-        final loaded = listData.map((e) => MoelyImage.fromJson(e)).where((img) => img.id.isNotEmpty).toList();
+        final loaded = listData
+            .map((e) => MoelyImage.fromJson(e))
+            .where((img) => img.id.isNotEmpty)
+            .toList();
         if (loaded.isNotEmpty) {
           ImageDetailScreen._globalIndexList = loaded;
           _fetchIndexAndSaveBackground(cacheFile);
@@ -331,18 +345,21 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         }
       } catch (_) {}
     }
-    
+
     try {
       final dio = UserAgentService.createDio();
       final response = await dio.get('https://www.moely.link/index.json');
       if (response.statusCode == 200 && response.data is List) {
         final List<dynamic> listData = response.data;
-        ImageDetailScreen._globalIndexList = listData.map((e) => MoelyImage.fromJson(e)).where((img) => img.id.isNotEmpty).toList();
+        ImageDetailScreen._globalIndexList = listData
+            .map((e) => MoelyImage.fromJson(e))
+            .where((img) => img.id.isNotEmpty)
+            .toList();
         await cacheFile.writeAsString(json.encode(response.data));
         return ImageDetailScreen._globalIndexList!;
       }
     } catch (_) {}
-    
+
     return ImageDetailScreen._globalIndexList ?? [];
   }
 
@@ -352,7 +369,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         final dio = UserAgentService.createDio();
         final response = await dio.get('https://www.moely.link/index.json');
         if (response.statusCode == 200 && response.data is List) {
-          final fetched = (response.data as List).map((e) => MoelyImage.fromJson(e)).where((img) => img.id.isNotEmpty).toList();
+          final fetched = (response.data as List)
+              .map((e) => MoelyImage.fromJson(e))
+              .where((img) => img.id.isNotEmpty)
+              .toList();
           ImageDetailScreen._globalIndexList = fetched;
           await cacheFile.writeAsString(json.encode(response.data));
         }
@@ -387,7 +407,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       final content = await file.readAsString();
       final List<dynamic> historyJson = json.decode(content) as List;
       if (historyJson.isEmpty) return null;
-      
+
       final poppedItemJson = historyJson.removeLast();
       if (historyJson.isEmpty) {
         await file.delete();
@@ -426,11 +446,11 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     if (!AppSettings.instance.enableOverscrollRandom) return;
     if (_isPreloadingNext || _preloadedNextImage != null) return;
     _isPreloadingNext = true;
-    
+
     try {
       final indexList = await _getOrFetchIndexList();
       if (indexList.isEmpty) return;
-      
+
       final random = math.Random();
       MoelyImage randomImage = indexList[random.nextInt(indexList.length)];
       int retries = 5;
@@ -438,12 +458,12 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         randomImage = indexList[random.nextInt(indexList.length)];
         retries--;
       }
-      
+
       final details = await ImageDetailsParser.fetchDetails(randomImage.id);
-      
+
       _preloadedNextImage = randomImage;
       _preloadedNextDetails = details;
-      
+
       // Track random image ID and preview URLs for cache eviction
       _randomImageIds.add(randomImage.id);
       if (details != null && details.previewUrls.isNotEmpty) {
@@ -451,7 +471,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       } else if (randomImage.urls.isNotEmpty) {
         _randomImageUrlsToEvict.add(_getHighResUrl(randomImage.urls));
       }
-      
+
       if (mounted && details != null && details.previewUrls.isNotEmpty) {
         final firstImgUrl = details.previewUrls.first;
         precacheImage(
@@ -484,14 +504,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     setState(() {
       _isLoadingDetails = true;
     });
-    
+
     try {
       if (_preloadedNextImage != null && _preloadedNextDetails != null) {
         final nextImage = _preloadedNextImage!;
         final nextDetails = _preloadedNextDetails!;
-        
+
         await _pushToHistory(_currentImage);
-        
+
         setState(() {
           _currentImage = nextImage;
           _details = nextDetails;
@@ -507,29 +527,29 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
           _maxOverscrollBottom = 0.0;
           _maxOverscrollTop = 0.0;
           _isThumbnailCached = false;
-          
+
           _preloadedNextImage = null;
           _preloadedNextDetails = null;
         });
-        
+
         _checkThumbnailCache();
         _checkFavoriteStatus();
         HistoryHelper.addToHistory(nextImage.id, nextImage.urls);
-        
+
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0.0);
         }
-        
+
         _checkHistoryStatus();
         _preloadNextImage();
         return;
       }
-      
+
       final indexList = await _getOrFetchIndexList();
       if (indexList.isEmpty) {
         throw Exception('Empty index list');
       }
-      
+
       final random = math.Random();
       MoelyImage randomImage = indexList[random.nextInt(indexList.length)];
       int retries = 5;
@@ -539,13 +559,13 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       }
 
       await _pushToHistory(_currentImage);
-      
+
       // Track random image ID and preview URLs for cache eviction
       _randomImageIds.add(randomImage.id);
       if (randomImage.urls.isNotEmpty) {
         _randomImageUrlsToEvict.add(_getHighResUrl(randomImage.urls));
       }
-      
+
       setState(() {
         _currentImage = randomImage;
         _details = null;
@@ -560,15 +580,15 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         _overscrollTop = 0.0;
         _isThumbnailCached = false;
       });
-      
+
       _checkThumbnailCache();
       _checkFavoriteStatus();
       HistoryHelper.addToHistory(randomImage.id, randomImage.urls);
-      
+
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0.0);
       }
-      
+
       _checkHistoryStatus();
       _loadDetails();
       _preloadNextImage();
@@ -584,7 +604,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     setState(() {
       _isLoadingDetails = true;
     });
-    
+
     final prevImage = await _popFromHistory();
     if (prevImage != null) {
       setState(() {
@@ -601,15 +621,15 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         _overscrollTop = 0.0;
         _isThumbnailCached = false;
       });
-      
+
       _checkThumbnailCache();
       _checkFavoriteStatus();
       HistoryHelper.addToHistory(prevImage.id, prevImage.urls);
-      
+
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0.0);
       }
-      
+
       _checkHistoryStatus();
       _loadDetails();
       _preloadNextImage();
@@ -633,7 +653,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         _overscrollTop = 0.0;
       });
       _loadPreviousImage();
-    } else if (bottomOverscroll >= threshold && AppSettings.instance.enableOverscrollRandom) {
+    } else if (bottomOverscroll >= threshold &&
+        AppSettings.instance.enableOverscrollRandom) {
       setState(() {
         _overscrollBottom = 0.0;
       });
@@ -654,11 +675,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     _scrollController.dispose();
     _heartController.dispose();
     _clearHistory();
-    
+
     // Evict all random and preloaded image and details cache dynamically upon exit
     for (final url in _randomImageUrlsToEvict) {
       try {
-        CachedNetworkImage.evictFromCache(url, cacheManager: AppImageCacheManager());
+        CachedNetworkImage.evictFromCache(
+          url,
+          cacheManager: AppImageCacheManager(),
+        );
       } catch (_) {}
     }
     for (final id in _randomImageIds) {
@@ -666,7 +690,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         CacheHelper.deleteDetailsFromCache(id);
       } catch (_) {}
     }
-    
+
     super.dispose();
   }
 
@@ -677,20 +701,32 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     });
 
     try {
-      final details = await ImageDetailsParser.fetchDetails(_currentImage.id, forceRefresh: forceRefresh);
+      final details = await ImageDetailsParser.fetchDetails(
+        _currentImage.id,
+        forceRefresh: forceRefresh,
+      );
       if (mounted) {
-        final bool isFailed = (details == null || (details.previewUrls.isEmpty && details.downloadUrls.isEmpty));
+        final bool isFailed =
+            (details == null ||
+            (details.previewUrls.isEmpty && details.downloadUrls.isEmpty));
         setState(() {
           _details = details;
           _hasDetailsError = isFailed;
           if (details != null && !isFailed) {
             _currentImage = MoelyImage(
               id: _currentImage.id.isNotEmpty ? _currentImage.id : details.id,
-              user: (details.user.isNotEmpty && details.user != 'Unknown') ? details.user : _currentImage.user,
-              category: (details.category.isNotEmpty && details.category != 'Other') ? details.category : _currentImage.category,
+              user: (details.user.isNotEmpty && details.user != 'Unknown')
+                  ? details.user
+                  : _currentImage.user,
+              category:
+                  (details.category.isNotEmpty && details.category != 'Other')
+                  ? details.category
+                  : _currentImage.category,
               urls: _currentImage.urls.isNotEmpty
                   ? _currentImage.urls
-                  : (details.previewUrls.isNotEmpty ? details.previewUrls.first : ''),
+                  : (details.previewUrls.isNotEmpty
+                        ? details.previewUrls.first
+                        : ''),
               total: _currentImage.total,
             );
           }
@@ -726,10 +762,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     if (_details != null && _details!.starUrls.length > index) {
       return _details!.starUrls[index];
     }
-    
+
     // Otherwise, fall back to our highly reliable string replacement logic!
-    if (rawImgUrl.contains('i.moely.link/') && !rawImgUrl.contains('/c/540x540_70/')) {
-      return rawImgUrl.replaceFirst('i.moely.link/', 'i.moely.link/c/540x540_70/');
+    if (rawImgUrl.contains('i.moely.link/') &&
+        !rawImgUrl.contains('/c/540x540_70/')) {
+      return rawImgUrl.replaceFirst(
+        'i.moely.link/',
+        'i.moely.link/c/540x540_70/',
+      );
     }
     return rawImgUrl;
   }
@@ -750,7 +790,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       default:
         toastType = ToastType.info;
     }
-    final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
+    final rootContext =
+        UrlHandlerService.navigatorKey.currentContext ?? context;
     ToastHelper.show(rootContext, message, type: toastType);
   }
 
@@ -761,7 +802,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     try {
       final favDir = await CacheHelper.getFavoritesCacheDir();
       final jsonFile = File('${favDir.path}/favorites.json');
-      
+
       // If local cache doesn't exist, lazily fetch all from Supabase once
       if (!jsonFile.existsSync()) {
         final response = await Supabase.instance.client
@@ -769,12 +810,12 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
             .select('id, url, image, created_at')
             .eq('user_id', userId)
             .order('created_at', ascending: false);
-            
+
         final List<dynamic> cloudBookmarks = response as List;
         await jsonFile.writeAsString(json.encode(cloudBookmarks));
         return cloudBookmarks;
       }
-      
+
       final content = await jsonFile.readAsString();
       return json.decode(content) as List;
     } catch (e) {
@@ -796,10 +837,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
     final localList = await _loadLocalFavorites();
     final targetUrl = '/img/${_currentImage.id}/';
-    
+
     // Filter bookmarks belonging to this work ID and extract their thumbnail URLs
-    final matchingBookmarks = localList.where((item) => item['url'] == targetUrl);
-    final favoritedUrls = matchingBookmarks.map((item) => item['image'].toString()).toSet();
+    final matchingBookmarks = localList.where(
+      (item) => item['url'] == targetUrl,
+    );
+    final favoritedUrls = matchingBookmarks
+        .map((item) => item['image'].toString())
+        .toSet();
 
     if (mounted) {
       setState(() {
@@ -811,7 +856,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
   Future<void> _addFavorite(String userId, String rawImgUrl, int index) async {
     final detailUrl = '/img/${_currentImage.id}/';
     final thumbnailUrl = _getThumbnailUrl(rawImgUrl, index);
-    
+
     setState(() {
       _favoritedImageUrls.add(thumbnailUrl);
     });
@@ -819,15 +864,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
     try {
       // 1. Insert into Supabase
-      final response = await Supabase.instance.client
-          .from('bookmarks')
-          .insert([{
-            'user_id': userId,
-            'url': detailUrl,
-            'image': thumbnailUrl,
-            'created_at': DateTime.now().toUtc().toIso8601String(),
-          }])
-          .select();
+      final response = await Supabase.instance.client.from('bookmarks').insert([
+        {
+          'user_id': userId,
+          'url': detailUrl,
+          'image': thumbnailUrl,
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      ]).select();
 
       // 2. Update local JSON cache
       try {
@@ -851,7 +895,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       setState(() {
         _favoritedImageUrls.remove(thumbnailUrl);
       });
-      
+
       if (mounted) {
         showDialog(
           context: context,
@@ -859,8 +903,13 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
             final theme = Theme.of(context);
             return AlertDialog(
               backgroundColor: theme.colorScheme.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 24.0,
+              ),
               title: const Row(
                 children: [
                   Icon(Icons.error_outline_rounded, color: Colors.red),
@@ -885,10 +934,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     }
   }
 
-  Future<void> _removeFavorite(String userId, String rawImgUrl, int index) async {
+  Future<void> _removeFavorite(
+    String userId,
+    String rawImgUrl,
+    int index,
+  ) async {
     final detailUrl = '/img/${_currentImage.id}/';
     final thumbnailUrl = _getThumbnailUrl(rawImgUrl, index);
-    
+
     setState(() {
       _favoritedImageUrls.remove(thumbnailUrl);
     });
@@ -909,7 +962,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         if (jsonFile.existsSync()) {
           final content = await jsonFile.readAsString();
           final List<dynamic> localList = json.decode(content);
-          localList.removeWhere((item) => item['url'] == detailUrl && item['image'] == thumbnailUrl);
+          localList.removeWhere(
+            (item) => item['url'] == detailUrl && item['image'] == thumbnailUrl,
+          );
           await jsonFile.writeAsString(json.encode(localList));
         }
       } catch (e) {
@@ -929,7 +984,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
   void _toggleFavorite(String rawImgUrl, int index) async {
     final userId = AuthService.instance.userId;
     final thumbnailUrl = _getThumbnailUrl(rawImgUrl, index);
-    
+
     if (userId.isEmpty) {
       showDialog(
         context: context,
@@ -937,8 +992,13 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
           final theme = Theme.of(context);
           return AlertDialog(
             backgroundColor: theme.colorScheme.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 24.0,
+              vertical: 24.0,
+            ),
             title: const Row(
               children: [
                 Icon(Icons.login_rounded, color: Colors.amber),
@@ -956,14 +1016,21 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                   Navigator.pop(context);
                   _showNotification('用户未登录！', type: 'warning');
                 },
-                child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+                child: Text(
+                  '取消',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
               ),
               FilledButton(
                 onPressed: () {
                   Navigator.pop(context);
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => const LoginScreen()),
+                    MaterialPageRoute(
+                      builder: (context) => const LoginScreen(),
+                    ),
                   ).then((_) {
                     _checkFavoriteStatus();
                   });
@@ -995,7 +1062,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     }
 
     final extension = downloadUrl.contains('.png') ? 'png' : 'jpg';
-    final totalPages = int.tryParse(_currentImage.total ?? '') ?? (_details?.downloadUrls.length ?? 1);
+    final totalPages =
+        int.tryParse(_currentImage.total ?? '') ??
+        (_details?.downloadUrls.length ?? 1);
     final filename = totalPages > 1
         ? '${_currentImage.id}_p$index.$extension'
         : '${_currentImage.id}.$extension';
@@ -1011,16 +1080,26 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
             dialogStateSetter = setDialogState;
             return AlertDialog(
               backgroundColor: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-              title: const Text('正在下载原图', style: TextStyle(fontWeight: FontWeight.bold)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 24.0,
+              ),
+              title: const Text(
+                '正在下载原图',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               content: SizedBox(
                 width: MediaQuery.of(context).size.width * 0.85,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const SizedBox(height: 8),
-                    CircularProgressIndicator(value: progress > 0.0 ? progress : null),
+                    CircularProgressIndicator(
+                      value: progress > 0.0 ? progress : null,
+                    ),
                     const SizedBox(height: 16),
                     Text('${(progress * 100).toStringAsFixed(0)}% 下载中...'),
                   ],
@@ -1051,8 +1130,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         Navigator.pop(context); // Close dialog
         // Reward feed for saving wallpaper
         KanbanService.instance.earnFeed(50, '保存壁纸');
-        
-        final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
+
+        final rootContext =
+            UrlHandlerService.navigatorKey.currentContext ?? context;
         ToastHelper.show(
           rootContext,
           '图片下载成功',
@@ -1070,12 +1150,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Close dialog
-        final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-        ToastHelper.show(
-          rootContext,
-          '下载失败: $e',
-          type: ToastType.error,
-        );
+        final rootContext =
+            UrlHandlerService.navigatorKey.currentContext ?? context;
+        ToastHelper.show(rootContext, '下载失败: $e', type: ToastType.error);
       }
     }
   }
@@ -1108,7 +1185,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       isHtml.add(false);
 
       // Use punctuation-free alphanumeric tokens with spaces so translation engines leave them untouched
-      textWithPlaceholders = textWithPlaceholders.replaceFirst(original, ' XLINK${placeholderIndex}X ');
+      textWithPlaceholders = textWithPlaceholders.replaceFirst(
+        original,
+        ' XLINK${placeholderIndex}X ',
+      );
       placeholderIndex++;
     }
 
@@ -1119,7 +1199,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       final inner = match.group(1)!;
 
       // Extract href if possible
-      final hrefMatch = RegExp(r'''href=["']([^"']+)["']''', caseSensitive: false).firstMatch(original);
+      final hrefMatch = RegExp(
+        r'''href=["']([^"']+)["']''',
+        caseSensitive: false,
+      ).firstMatch(original);
       final url = hrefMatch?.group(1) ?? '';
 
       originalLinks.add(original);
@@ -1127,7 +1210,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       linkUrls.add(url);
       isHtml.add(true);
 
-      textWithPlaceholders = textWithPlaceholders.replaceFirst(original, ' XLINK${placeholderIndex}X ');
+      textWithPlaceholders = textWithPlaceholders.replaceFirst(
+        original,
+        ' XLINK${placeholderIndex}X ',
+      );
       placeholderIndex++;
     }
 
@@ -1138,7 +1224,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     }
 
     // 3. Translate the description text with placeholders
-    final descriptionResult = await TranslationService.translate(textWithPlaceholders);
+    final descriptionResult = await TranslationService.translate(
+      textWithPlaceholders,
+    );
     _actualTranslationEngine = descriptionResult.engine;
     String translatedText = descriptionResult.text;
 
@@ -1172,20 +1260,38 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       }
 
       // Try matching our premium alphanumeric token first
-      final primaryRegex = RegExp('X\\s*LINK\\s*${i}\\s*X', caseSensitive: false);
-      
+      final primaryRegex = RegExp(
+        'X\\s*LINK\\s*${i}\\s*X',
+        caseSensitive: false,
+      );
+
       // Resilient fallback matching standard brackets (supports missing bracket like [[L_0], [L_0]], L_0, etc.)
-      final bracketRegex = RegExp('\\[*\\s*[lL]_?\\s*${i}\\s*\\]*', caseSensitive: false);
-      
+      final bracketRegex = RegExp(
+        '\\[*\\s*[lL]_?\\s*${i}\\s*\\]*',
+        caseSensitive: false,
+      );
+
       // Resilient fallback matching Chinese brackets (e.g. 【L_0】)
-      final chineseBracketRegex = RegExp('【*\\s*[lL]_?\\s*${i}\\s*】*', caseSensitive: false);
+      final chineseBracketRegex = RegExp(
+        '【*\\s*[lL]_?\\s*${i}\\s*】*',
+        caseSensitive: false,
+      );
 
       if (primaryRegex.hasMatch(translatedText)) {
-        translatedText = translatedText.replaceFirst(primaryRegex, reconstructed);
+        translatedText = translatedText.replaceFirst(
+          primaryRegex,
+          reconstructed,
+        );
       } else if (bracketRegex.hasMatch(translatedText)) {
-        translatedText = translatedText.replaceFirst(bracketRegex, reconstructed);
+        translatedText = translatedText.replaceFirst(
+          bracketRegex,
+          reconstructed,
+        );
       } else if (chineseBracketRegex.hasMatch(translatedText)) {
-        translatedText = translatedText.replaceFirst(chineseBracketRegex, reconstructed);
+        translatedText = translatedText.replaceFirst(
+          chineseBracketRegex,
+          reconstructed,
+        );
       } else {
         // Literal replacements
         translatedText = translatedText
@@ -1231,7 +1337,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
         final translatedTagFutures = cleanTags.map((tag) {
           if (tag.trim().isEmpty) return Future.value('');
-          return TranslationService.translate(tag).then((res) => res.text).catchError((err) {
+          return TranslationService.translate(
+            tag,
+          ).then((res) => res.text).catchError((err) {
             debugPrint('Tag "$tag" translation failed: $err');
             return tag;
           });
@@ -1244,11 +1352,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
       // 2. Prepare description translation protecting all hyperlink formats
       Future<String> descFuture = Future.value('');
-      final hasDescription = _details!.description.isNotEmpty && 
-          _details!.description != '暂无描述' && 
+      final hasDescription =
+          _details!.description.isNotEmpty &&
+          _details!.description != '暂无描述' &&
           _details!.description != '获取描述中...';
       if (hasDescription) {
-        descFuture = _translateDescription(_details!.description).catchError((err) {
+        descFuture = _translateDescription(_details!.description).catchError((
+          err,
+        ) {
           debugPrint('Description translation failed: $err');
           return '';
         });
@@ -1270,7 +1381,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         _isTranslating = false;
       });
       if (mounted) {
-        final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
+        final rootContext =
+            UrlHandlerService.navigatorKey.currentContext ?? context;
         ToastHelper.show(rootContext, '翻译失败，请检查网络后重试', type: ToastType.error);
       }
     }
@@ -1284,7 +1396,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       builder: (context) {
         return Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface.withOpacity(0.95),
+            color: theme.colorScheme.surface.withValues(alpha: 0.95),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
@@ -1298,14 +1410,17 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurface.withOpacity(0.2),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 20),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 8,
+                  ),
                   child: Text(
                     '设为原生壁纸 (第 ${index + 1} 张)',
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -1361,7 +1476,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: theme.colorScheme.primary.withOpacity(0.1),
+          color: theme.colorScheme.primary.withValues(alpha: 0.1),
           shape: BoxShape.circle,
         ),
         child: Icon(icon, color: theme.colorScheme.primary),
@@ -1386,7 +1501,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     }
 
     final extension = downloadUrl.contains('.png') ? 'png' : 'jpg';
-    final totalPages = int.tryParse(_currentImage.total ?? '') ?? (_details?.downloadUrls.length ?? 1);
+    final totalPages =
+        int.tryParse(_currentImage.total ?? '') ??
+        (_details?.downloadUrls.length ?? 1);
     final filename = totalPages > 1
         ? '${_currentImage.id}_p$index.$extension'
         : '${_currentImage.id}.$extension';
@@ -1397,7 +1514,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: 24.0,
+          vertical: 24.0,
+        ),
         content: SizedBox(
           width: MediaQuery.of(context).size.width * 0.85,
           child: Row(
@@ -1407,7 +1527,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
               Expanded(
                 child: Text(
                   '正在下载并应用壁纸...',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -1443,10 +1565,15 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
   void _handleShare(BuildContext context) {
     final RenderBox? box = context.findRenderObject() as RenderBox?;
-    final String shareText = '分享二次元插画 (ID: ${_currentImage.id}) By ${_currentImage.category} @${_currentImage.cleanUser}\n网页链接: https://www.moely.link/img/${_currentImage.id}/';
-    Share.share(
-      shareText,
-      sharePositionOrigin: box != null ? box.localToGlobal(Offset.zero) & box.size : null,
+    final String shareText =
+        '分享二次元插画 (ID: ${_currentImage.id}) By ${_currentImage.category} @${_currentImage.cleanUser}\n网页链接: https://www.moely.link/img/${_currentImage.id}/';
+    SharePlus.instance.share(
+      ShareParams(
+        text: shareText,
+        sharePositionOrigin: box != null
+            ? box.localToGlobal(Offset.zero) & box.size
+            : null,
+      ),
     );
   }
 
@@ -1454,10 +1581,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => FullscreenImageViewer(
-          imageUrls: urls,
-          initialIndex: initialIndex,
-        ),
+        builder: (context) =>
+            FullscreenImageViewer(imageUrls: urls, initialIndex: initialIndex),
       ),
     );
   }
@@ -1469,14 +1594,16 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
     // List of previews to display
     final List<String> previewsToDisplay = [];
-    if (_isLoadingDetails || _details == null || _details!.previewUrls.isEmpty) {
+    if (_isLoadingDetails ||
+        _details == null ||
+        _details!.previewUrls.isEmpty) {
       previewsToDisplay.add(_getHighResUrl(_currentImage.urls));
     } else {
       previewsToDisplay.addAll(_details!.previewUrls);
     }
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       body: Listener(
         onPointerDown: (event) {
           _isPointerDown = true;
@@ -1497,234 +1624,319 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
             Positioned.fill(
               child: SingleChildScrollView(
                 controller: _scrollController,
-                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
                 padding: EdgeInsets.only(
                   top: MediaQuery.of(context).padding.top + 60,
                   bottom: 100, // Room for FAB share and bottom spacing
                 ),
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 1. List of illustrations stacked vertically (前面展示图片)
-                  ...List.generate(previewsToDisplay.length, (index) {
-                    final imgUrl = previewsToDisplay[index];
-                    final isFavorited = _favoritedImageUrls.contains(_getThumbnailUrl(imgUrl, index));
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 1. List of illustrations stacked vertically (前面展示图片)
+                    ...List.generate(previewsToDisplay.length, (index) {
+                      final imgUrl = previewsToDisplay[index];
+                      final isFavorited = _favoritedImageUrls.contains(
+                        _getThumbnailUrl(imgUrl, index),
+                      );
 
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                      child: Stack(
-                        children: [
-                          // Tap image to trigger immersive zoom view
-                          GestureDetector(
-                            onTap: () => _openFullscreenViewer(previewsToDisplay, index),
-                            child: Container(
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.08),
-                                    blurRadius: 16,
-                                    offset: const Offset(0, 4),
-                                  )
-                                ],
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8.0,
+                          vertical: 8.0,
+                        ),
+                        child: Stack(
+                          children: [
+                            // Tap image to trigger immersive zoom view
+                            GestureDetector(
+                              onTap: () => _openFullscreenViewer(
+                                previewsToDisplay,
+                                index,
                               ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(20),
-                                child: Hero(
-                                  tag: index == 0 ? 'img_${_currentImage.id}' : 'img_${_currentImage.id}_p$index',
-                                  child: imgUrl.isEmpty
-                                      ? Container(
-                                          height: 250,
-                                          decoration: BoxDecoration(
-                                            color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.5),
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          alignment: Alignment.center,
-                                          padding: const EdgeInsets.all(16),
-                                          child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              Icon(Icons.wifi_off_rounded, size: 44, color: theme.colorScheme.error),
-                                              const SizedBox(height: 12),
-                                              Text(
-                                                '未能获取图片信息',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: theme.colorScheme.onSurface.withOpacity(0.7),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 12),
-                                              ElevatedButton.icon(
-                                                onPressed: () => _loadDetails(forceRefresh: true),
-                                                icon: const Icon(Icons.refresh_rounded, size: 16),
-                                                label: const Text('重新加载', style: TextStyle(fontSize: 13)),
-                                                style: ElevatedButton.styleFrom(
-                                                  backgroundColor: theme.colorScheme.primaryContainer,
-                                                  foregroundColor: theme.colorScheme.onPrimaryContainer,
-                                                  elevation: 0,
-                                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                                  shape: RoundedRectangleBorder(
-                                                    borderRadius: BorderRadius.circular(12),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        )
-                                      : CachedNetworkImage(
-                                          cacheManager: AppImageCacheManager(),
-                                          imageUrl: imgUrl,
-                                          httpHeaders: {'User-Agent': UserAgentService.userAgent},
-                                          fit: BoxFit.fitWidth,
-                                          placeholder: (context, url) => _buildPlaceholder(context, url, index, theme, platformColor),
-                                          errorWidget: (context, url, error) => Container(
+                              child: Container(
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.08,
+                                      ),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Hero(
+                                    tag: index == 0
+                                        ? 'img_${_currentImage.id}'
+                                        : 'img_${_currentImage.id}_p$index',
+                                    child: imgUrl.isEmpty
+                                        ? Container(
                                             height: 250,
                                             decoration: BoxDecoration(
-                                              color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.5),
-                                              borderRadius: BorderRadius.circular(20),
+                                              color: theme
+                                                  .colorScheme
+                                                  .surfaceContainerHighest
+                                                  .withValues(alpha: 0.5),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
                                             ),
                                             alignment: Alignment.center,
                                             padding: const EdgeInsets.all(16),
                                             child: Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
                                               children: [
-                                                Icon(Icons.broken_image_rounded, size: 44, color: theme.colorScheme.error.withOpacity(0.8)),
+                                                Icon(
+                                                  Icons.wifi_off_rounded,
+                                                  size: 44,
+                                                  color:
+                                                      theme.colorScheme.error,
+                                                ),
                                                 const SizedBox(height: 12),
                                                 Text(
-                                                  '图片加载失败，请检查网络',
+                                                  '未能获取图片信息',
                                                   style: TextStyle(
                                                     fontSize: 13,
                                                     fontWeight: FontWeight.w500,
-                                                    color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                                    color: theme
+                                                        .colorScheme
+                                                        .onSurface
+                                                        .withValues(alpha: 0.7),
                                                   ),
                                                 ),
                                                 const SizedBox(height: 12),
                                                 ElevatedButton.icon(
-                                                  onPressed: () {
-                                                    CachedNetworkImage.evictFromCache(imgUrl, cacheManager: AppImageCacheManager());
-                                                    setState(() {
-                                                      _loadDetails(forceRefresh: true);
-                                                    });
-                                                  },
-                                                  icon: const Icon(Icons.refresh_rounded, size: 16),
-                                                  label: const Text('重新加载', style: TextStyle(fontSize: 13)),
+                                                  onPressed: () => _loadDetails(
+                                                    forceRefresh: true,
+                                                  ),
+                                                  icon: const Icon(
+                                                    Icons.refresh_rounded,
+                                                    size: 16,
+                                                  ),
+                                                  label: const Text(
+                                                    '重新加载',
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
                                                   style: ElevatedButton.styleFrom(
-                                                    backgroundColor: theme.colorScheme.primaryContainer,
-                                                    foregroundColor: theme.colorScheme.onPrimaryContainer,
+                                                    backgroundColor: theme
+                                                        .colorScheme
+                                                        .primaryContainer,
+                                                    foregroundColor: theme
+                                                        .colorScheme
+                                                        .onPrimaryContainer,
                                                     elevation: 0,
-                                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 16,
+                                                          vertical: 8,
+                                                        ),
                                                     shape: RoundedRectangleBorder(
-                                                      borderRadius: BorderRadius.circular(12),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            12,
+                                                          ),
                                                     ),
                                                   ),
                                                 ),
                                               ],
                                             ),
+                                          )
+                                        : CachedNetworkImage(
+                                            cacheManager:
+                                                AppImageCacheManager(),
+                                            imageUrl: imgUrl,
+                                            httpHeaders: {
+                                              'User-Agent':
+                                                  UserAgentService.userAgent,
+                                            },
+                                            fit: BoxFit.fitWidth,
+                                            placeholder: (context, url) =>
+                                                _buildPlaceholder(
+                                                  context,
+                                                  url,
+                                                  index,
+                                                  theme,
+                                                  platformColor,
+                                                ),
+                                            errorWidget: (context, url, error) => Container(
+                                              height: 250,
+                                              decoration: BoxDecoration(
+                                                color: theme
+                                                    .colorScheme
+                                                    .surfaceContainerHighest
+                                                    .withValues(alpha: 0.5),
+                                                borderRadius:
+                                                    BorderRadius.circular(20),
+                                              ),
+                                              alignment: Alignment.center,
+                                              padding: const EdgeInsets.all(16),
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Icon(
+                                                    Icons.broken_image_rounded,
+                                                    size: 44,
+                                                    color: theme
+                                                        .colorScheme
+                                                        .error
+                                                        .withValues(alpha: 0.8),
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  Text(
+                                                    '图片加载失败，请检查网络',
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      color: theme
+                                                          .colorScheme
+                                                          .onSurface
+                                                          .withValues(
+                                                            alpha: 0.7,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  ElevatedButton.icon(
+                                                    onPressed: () {
+                                                      CachedNetworkImage.evictFromCache(
+                                                        imgUrl,
+                                                        cacheManager:
+                                                            AppImageCacheManager(),
+                                                      );
+                                                      setState(() {
+                                                        _loadDetails(
+                                                          forceRefresh: true,
+                                                        );
+                                                      });
+                                                    },
+                                                    icon: const Icon(
+                                                      Icons.refresh_rounded,
+                                                      size: 16,
+                                                    ),
+                                                    label: const Text(
+                                                      '重新加载',
+                                                      style: TextStyle(
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: theme
+                                                          .colorScheme
+                                                          .primaryContainer,
+                                                      foregroundColor: theme
+                                                          .colorScheme
+                                                          .onPrimaryContainer,
+                                                      elevation: 0,
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 16,
+                                                            vertical: 8,
+                                                          ),
+                                                      shape: RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              12,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
 
-                          // 2. Action overlay on TOP-RIGHT of EACH image: Frosted Glass download/favorite/wallpaper capsule
-                          Positioned(
-                            top: 14,
-                            right: 14,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                    color: Colors.black.withOpacity(0.45),
-                                    border: Border.all(
-                                      color: Colors.white.withOpacity(0.15),
-                                      width: 0.6,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withOpacity(0.08),
-                                        blurRadius: 6,
-                                        offset: const Offset(0, 2),
-                                      )
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Favorite Action
-                                      GestureDetector(
-                                        onTap: () => _toggleFavorite(imgUrl, index),
-                                        child: ScaleTransition(
-                                          scale: _heartScaleAnimation,
-                                          child: Icon(
-                                            isFavorited ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                            color: isFavorited ? Colors.redAccent : Colors.white,
-                                            size: 20,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 14),
-
-                                      // Download Action
-                                      GestureDetector(
-                                        onTap: () => _handleDownload(index),
-                                        child: const Icon(
-                                          Icons.download_rounded,
-                                          color: Colors.white,
-                                          size: 20,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 14),
-
-                                      // Wallpaper Action
-                                      GestureDetector(
-                                        onTap: () => _showWallpaperOptions(index),
-                                        child: const Icon(
-                                          Icons.wallpaper_rounded,
-                                          color: Colors.white,
-                                          size: 20,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // 3. Resolution overlay on BOTTOM-RIGHT of EACH image: Frosted Glass resolution badge
-                          if (!_isLoadingDetails && _details != null && _details!.resolution.isNotEmpty)
+                            // 2. Action overlay on TOP-RIGHT of EACH image: Frosted Glass download/favorite/wallpaper capsule
                             Positioned(
-                              bottom: 14,
+                              top: 14,
                               right: 14,
                               child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(20),
                                 child: BackdropFilter(
-                                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                                  filter: ImageFilter.blur(
+                                    sigmaX: 8,
+                                    sigmaY: 8,
+                                  ),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                    color: Colors.black.withOpacity(0.45),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(20),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        width: 0.6,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.08,
+                                          ),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(
-                                          Icons.aspect_ratio_rounded,
-                                          color: Colors.white,
-                                          size: 13,
+                                        // Favorite Action
+                                        GestureDetector(
+                                          onTap: () =>
+                                              _toggleFavorite(imgUrl, index),
+                                          child: ScaleTransition(
+                                            scale: _heartScaleAnimation,
+                                            child: Icon(
+                                              isFavorited
+                                                  ? Icons.favorite_rounded
+                                                  : Icons
+                                                        .favorite_border_rounded,
+                                              color: isFavorited
+                                                  ? Colors.redAccent
+                                                  : Colors.white,
+                                              size: 20,
+                                            ),
+                                          ),
                                         ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          _details!.resolution.replaceAll('原图尺寸：', ''),
-                                          style: const TextStyle(
+                                        const SizedBox(width: 14),
+
+                                        // Download Action
+                                        GestureDetector(
+                                          onTap: () => _handleDownload(index),
+                                          child: const Icon(
+                                            Icons.download_rounded,
                                             color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
+                                            size: 20,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+
+                                        // Wallpaper Action
+                                        GestureDetector(
+                                          onTap: () =>
+                                              _showWallpaperOptions(index),
+                                          child: const Icon(
+                                            Icons.wallpaper_rounded,
+                                            color: Colors.white,
+                                            size: 20,
                                           ),
                                         ),
                                       ],
@@ -1733,315 +1945,458 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                    );
-                  }),
 
-                  // Multi-image Page indicator text helper if total > 1
-                  if (previewsToDisplay.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 4.0),
-                      child: Text(
-                        '共 ${previewsToDisplay.length} 张图片，滑动浏览，轻触图片可全屏双击缩放',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: theme.colorScheme.onSurface.withOpacity(0.5),
+                            // 3. Resolution overlay on BOTTOM-RIGHT of EACH image: Frosted Glass resolution badge
+                            if (!_isLoadingDetails &&
+                                _details != null &&
+                                _details!.resolution.isNotEmpty)
+                              Positioned(
+                                bottom: 14,
+                                right: 14,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                      sigmaX: 8,
+                                      sigmaY: 8,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.aspect_ratio_rounded,
+                                            color: Colors.white,
+                                            size: 13,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            _details!.resolution.replaceAll(
+                                              '原图尺寸：',
+                                              '',
+                                            ),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                        textAlign: TextAlign.center,
+                      );
+                    }),
+
+                    // Multi-image Page indicator text helper if total > 1
+                    if (previewsToDisplay.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18.0,
+                          vertical: 4.0,
+                        ),
+                        child: Text(
+                          '共 ${previewsToDisplay.length} 张图片，滑动浏览，轻触图片可全屏双击缩放',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+
+                    const SizedBox(height: 16),
+
+                    // 3. Metadata details & descriptions section at the end (最后显示描述，类似Pixiv)
+                    _buildPixivDetailsCard(theme, platformColor),
+
+                    // 4. Related Works Recommendation Section (outside main card)
+                    if (!_isLoadingDetails &&
+                        _details != null &&
+                        _details!.relatedWorks.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8.0, 8.0, 8.0, 24.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.grid_view_rounded,
+                                  size: 18,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '相关推荐',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            _buildRelatedWorksSection(theme),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+            // Status bar background shield (so content doesn't bleed into status bar)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.of(context).padding.top,
+              child: Container(color: theme.colorScheme.surface),
+            ),
+
+            // 4. Custom Sleek Transparent App Bar Header
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 10,
+              left: 8,
+              right: 8,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // Back Button with Liquid Glass Top-Left & Bottom-Right Specular Light Arcs
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ClipOval(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                              child: Container(color: Colors.transparent),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _LiquidGlassCirclePainter(
+                              isDark: theme.brightness == Brightness.dark,
+                              surfaceColor: theme.colorScheme.surface,
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: theme.colorScheme.onSurface,
+                              size: 20,
+                            ),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () {
+                              Clipboard.setData(
+                                ClipboardData(text: _displayTitle),
+                              );
+                              ToastHelper.show(
+                                context,
+                                '已复制标题: $_displayTitle',
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(24),
+                            child: Container(
+                              height: 48,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(24),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: theme.brightness == Brightness.dark
+                                      ? [
+                                          theme.colorScheme.surface.withValues(
+                                            alpha: 0.55,
+                                          ),
+                                          theme.colorScheme.surface.withValues(
+                                            alpha: 0.40,
+                                          ),
+                                        ]
+                                      : [
+                                          theme.colorScheme.surface.withValues(
+                                            alpha: 0.70,
+                                          ),
+                                          theme.colorScheme.surface.withValues(
+                                            alpha: 0.50,
+                                          ),
+                                        ],
+                                ),
+                                border: Border.all(
+                                  color: theme.brightness == Brightness.dark
+                                      ? Colors.white.withValues(alpha: 0.25)
+                                      : Colors.white.withValues(alpha: 0.55),
+                                  width: 0.8,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.08),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: RepaintBoundary(
+                                child: AutoScrollingText(
+                                  text: _displayTitle,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                  centerWhenNoScroll: false,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-
-                  const SizedBox(height: 16),
-
-                  // 3. Metadata details & descriptions section at the end (最后显示描述，类似Pixiv)
-                  _buildPixivDetailsCard(theme, platformColor),
+                  ),
+                  const SizedBox(width: 8),
+                  // Open Original Source Button with Liquid Glass Top-Left & Bottom-Right Specular Light Arcs
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ClipOval(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                              child: Container(color: Colors.transparent),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _LiquidGlassCirclePainter(
+                              isDark: theme.brightness == Brightness.dark,
+                              surfaceColor: theme.colorScheme.surface,
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.open_in_new_rounded,
+                              color: theme.colorScheme.onSurface,
+                              size: 20,
+                            ),
+                            tooltip: '查看原帖',
+                            onPressed: () {
+                              if (_details != null &&
+                                  _details!.sourceUrl.isNotEmpty) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => DenoisedWebScreen(
+                                      url: _details!.sourceUrl,
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                ToastHelper.show(context, '暂无原帖链接');
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
 
-          // Status bar background shield (so content doesn't bleed into status bar)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: MediaQuery.of(context).padding.top,
-            child: Container(
-              color: theme.colorScheme.background,
+            // 5. Floating Share Button (右下角显示一个悬浮的分享按钮)
+            Positioned(
+              right: 20,
+              bottom: 24,
+              child: FloatingActionButton(
+                onPressed: () => _handleShare(context),
+                backgroundColor: platformColor,
+                foregroundColor: Colors.white,
+                shape: const CircleBorder(),
+                elevation: 6,
+                child: const Icon(Icons.share_rounded),
+              ),
             ),
-          ),
 
-          // 4. Custom Sleek Transparent App Bar Header
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 10,
-            left: 16,
-            right: 16,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Back Button with Liquid Glass Top-Left & Bottom-Right Specular Light Arcs
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ClipOval(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                            child: Container(color: Colors.transparent),
+            // 6. Top Overscroll Indicator (Return to previous)
+            if (_overscrollTop > 5 && _hasPrevImage)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 80,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: RepaintBoundary(
+                    child: Opacity(
+                      opacity: (math.min(_overscrollTop, 100.0) / 100.0).clamp(
+                        0.0,
+                        1.0,
+                      ),
+                      child: Transform.scale(
+                        scale:
+                            0.8 +
+                            0.2 *
+                                (math.min(_overscrollTop, 100.0) / 100.0).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
                           ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _LiquidGlassCirclePainter(
-                            isDark: theme.brightness == Brightness.dark,
-                            surfaceColor: theme.colorScheme.surface,
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: IconButton(
-                          icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.colorScheme.onSurface, size: 20),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            Clipboard.setData(ClipboardData(text: _displayTitle));
-                            ToastHelper.show(context, '已复制标题: $_displayTitle');
-                          },
-                          borderRadius: BorderRadius.circular(24),
-                          child: Container(
-                            height: 48,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: theme.brightness == Brightness.dark
-                                    ? [
-                                        theme.colorScheme.surface.withOpacity(0.55),
-                                        theme.colorScheme.surface.withOpacity(0.40),
-                                      ]
-                                    : [
-                                        theme.colorScheme.surface.withOpacity(0.70),
-                                        theme.colorScheme.surface.withOpacity(0.50),
-                                      ],
-                              ),
-                              border: Border.all(
-                                color: theme.brightness == Brightness.dark
-                                    ? Colors.white.withOpacity(0.25)
-                                    : Colors.white.withOpacity(0.55),
-                                width: 0.8,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.08),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                )
-                              ],
+                          decoration: BoxDecoration(
+                            color: platformColor,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              width: 1.5,
                             ),
-                            child: RepaintBoundary(
-                              child: AutoScrollingText(
-                                text: _displayTitle,
-                                style: TextStyle(
-                                  fontSize: 14,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.2),
+                                blurRadius: 12,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.arrow_downward_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _overscrollTop >= 100
+                                    ? '释放以返回上一张'
+                                    : '继续下拉返回上一张 (${_overscrollTop.toInt()}/100)',
+                                style: const TextStyle(
+                                  fontSize: 13,
                                   fontWeight: FontWeight.bold,
-                                  color: theme.colorScheme.onSurface,
+                                  color: Colors.white,
                                 ),
-                                centerWhenNoScroll: false,
                               ),
-                            ),
+                            ],
                           ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Open Original Source Button with Liquid Glass Top-Left & Bottom-Right Specular Light Arcs
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ClipOval(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                            child: Container(color: Colors.transparent),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _LiquidGlassCirclePainter(
-                            isDark: theme.brightness == Brightness.dark,
-                            surfaceColor: theme.colorScheme.surface,
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: IconButton(
-                          icon: Icon(
-                            Icons.open_in_new_rounded,
-                            color: theme.colorScheme.onSurface,
-                            size: 20,
-                          ),
-                          tooltip: '查看原帖',
-                          onPressed: () {
-                            if (_details != null && _details!.sourceUrl.isNotEmpty) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => DenoisedWebScreen(
-                                    url: _details!.sourceUrl,
-                                  ),
-                                ),
-                              );
-                            } else {
-                              ToastHelper.show(context, '暂无原帖链接');
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 5. Floating Share Button (右下角显示一个悬浮的分享按钮)
-          Positioned(
-            right: 20,
-            bottom: 24,
-            child: FloatingActionButton(
-              onPressed: () => _handleShare(context),
-              backgroundColor: platformColor,
-              foregroundColor: Colors.white,
-              shape: const CircleBorder(),
-              elevation: 6,
-              child: const Icon(Icons.share_rounded),
-            ),
-          ),
-
-          // 6. Top Overscroll Indicator (Return to previous)
-          if (_overscrollTop > 5 && _hasPrevImage)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 80,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: RepaintBoundary(
-                  child: Opacity(
-                    opacity: (math.min(_overscrollTop, 100.0) / 100.0).clamp(0.0, 1.0),
-                    child: Transform.scale(
-                      scale: 0.8 + 0.2 * (math.min(_overscrollTop, 100.0) / 100.0).clamp(0.0, 1.0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: platformColor,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
-                              blurRadius: 12,
-                              offset: const Offset(0, 6),
-                            )
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.arrow_downward_rounded, size: 16, color: Colors.white),
-                            const SizedBox(width: 8),
-                            Text(
-                              _overscrollTop >= 100 ? '释放以返回上一张' : '继续下拉返回上一张 (${_overscrollTop.toInt()}/100)',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
 
-          // 7. Bottom Overscroll Indicator (Random next image)
-          if (_overscrollBottom > 5)
-            Positioned(
-              bottom: 110,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: RepaintBoundary(
-                  child: Opacity(
-                    opacity: (math.min(_overscrollBottom, 100.0) / 100.0).clamp(0.0, 1.0),
-                    child: Transform.scale(
-                      scale: 0.8 + 0.2 * (math.min(_overscrollBottom, 100.0) / 100.0).clamp(0.0, 1.0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: platformColor,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
-                              blurRadius: 12,
-                              offset: const Offset(0, 6),
-                            )
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.arrow_upward_rounded, size: 16, color: Colors.white),
-                            const SizedBox(width: 8),
-                            Text(
-                              _overscrollBottom >= 100 ? '释放以探索随机图片' : '继续上拉探索随机图片 (${_overscrollBottom.toInt()}/100)',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
+            // 7. Bottom Overscroll Indicator (Random next image)
+            if (_overscrollBottom > 5)
+              Positioned(
+                bottom: 110,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: RepaintBoundary(
+                    child: Opacity(
+                      opacity: (math.min(_overscrollBottom, 100.0) / 100.0)
+                          .clamp(0.0, 1.0),
+                      child: Transform.scale(
+                        scale:
+                            0.8 +
+                            0.2 *
+                                (math.min(_overscrollBottom, 100.0) / 100.0)
+                                    .clamp(0.0, 1.0),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: platformColor,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.2),
+                                blurRadius: 12,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.arrow_upward_rounded,
+                                size: 16,
                                 color: Colors.white,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Text(
+                                _overscrollBottom >= 100
+                                    ? '释放以探索随机图片'
+                                    : '继续上拉探索随机图片 (${_overscrollBottom.toInt()}/100)',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildPixivDetailsCard(ThemeData theme, Color platformColor) {
     const Map<String, String> languageNames = {
@@ -2052,9 +2407,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       'ko': '韩语',
     };
 
-    final targetLangName = languageNames[AppSettings.instance.translationLanguage] ?? '中文';
-    final actualEngine = _actualTranslationEngine.isNotEmpty 
-        ? _actualTranslationEngine 
+    final targetLangName =
+        languageNames[AppSettings.instance.translationLanguage] ?? '中文';
+    final actualEngine = _actualTranslationEngine.isNotEmpty
+        ? _actualTranslationEngine
         : AppSettings.instance.translationEngine;
     final String engineName;
     if (actualEngine == 'google') {
@@ -2066,20 +2422,20 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     }
 
     return Container(
-      margin: const EdgeInsets.all(16.0),
+      margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),
       padding: const EdgeInsets.all(20.0),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(24.0),
         border: Border.all(
-          color: theme.colorScheme.onSurface.withOpacity(0.06),
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
         ),
         boxShadow: [
           BoxShadow(
-            color: theme.colorScheme.shadow.withOpacity(0.04),
+            color: theme.colorScheme.shadow.withValues(alpha: 0.04),
             blurRadius: 20,
             offset: const Offset(0, 4),
-          )
+          ),
         ],
       ),
       child: Column(
@@ -2090,13 +2446,19 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer.withOpacity(0.3),
+                color: theme.colorScheme.errorContainer.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: theme.colorScheme.error.withOpacity(0.3)),
+                border: Border.all(
+                  color: theme.colorScheme.error.withValues(alpha: 0.3),
+                ),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.wifi_off_rounded, size: 20, color: theme.colorScheme.error),
+                  Icon(
+                    Icons.wifi_off_rounded,
+                    size: 20,
+                    color: theme.colorScheme.error,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -2111,9 +2473,18 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                   TextButton.icon(
                     onPressed: () => _loadDetails(forceRefresh: true),
                     icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: const Text('重试', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    label: const Text(
+                      '重试',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                     style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
@@ -2126,13 +2497,18 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
           Row(
             children: [
               Expanded(
-                child: (_details?.hasArtistPage == true && _details?.artistUid?.isNotEmpty == true)
+                child:
+                    (_details?.hasArtistPage == true &&
+                        _details?.artistUid?.isNotEmpty == true)
                     ? Material(
                         color: Colors.transparent,
                         child: InkWell(
                           onTap: () {
                             final targetUid = _details!.artistUid!;
-                            final targetName = (_details != null && _details!.user != 'Unknown' && _details!.user.isNotEmpty)
+                            final targetName =
+                                (_details != null &&
+                                    _details!.user != 'Unknown' &&
+                                    _details!.user.isNotEmpty)
                                 ? _details!.user
                                 : _currentImage.cleanUser;
 
@@ -2148,7 +2524,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                           },
                           borderRadius: BorderRadius.circular(8),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 4,
+                              horizontal: 2,
+                            ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -2160,7 +2539,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    _details?.user.isNotEmpty == true && _details!.user != 'Unknown'
+                                    _details?.user.isNotEmpty == true &&
+                                            _details!.user != 'Unknown'
                                         ? _details!.user
                                         : _currentImage.cleanUser,
                                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -2175,7 +2555,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                                 Icon(
                                   Icons.chevron_right_rounded,
                                   size: 16,
-                                  color: theme.colorScheme.primary.withOpacity(0.7),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.7,
+                                  ),
                                 ),
                               ],
                             ),
@@ -2193,12 +2575,15 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              _details?.user.isNotEmpty == true && _details!.user != 'Unknown'
+                              _details?.user.isNotEmpty == true &&
+                                      _details!.user != 'Unknown'
                                   ? _details!.user
                                   : _currentImage.cleanUser,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.onSurface.withOpacity(0.8),
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.8,
+                                ),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -2222,11 +2607,16 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                 },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: platformColor.withOpacity(0.12),
+                    color: platformColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: platformColor.withOpacity(0.3)),
+                    border: Border.all(
+                      color: platformColor.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Text(
                     _currentImage.category,
@@ -2254,55 +2644,73 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
             ),
           ),
           const SizedBox(height: 8),
-          _isLoadingDetails 
+          _isLoadingDetails
               ? Text(
                   '获取描述中...',
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.5,
-                    color: theme.colorScheme.onSurface.withOpacity(0.85),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
                   ),
                 )
               : _hasDetailsError
-                  ? Row(
-                      children: [
-                        Icon(Icons.wifi_off_rounded, size: 16, color: theme.colorScheme.error),
-                        const SizedBox(width: 8),
-                        Text(
-                          '详情加载失败',
-                          style: TextStyle(fontSize: 13, color: theme.colorScheme.error),
-                        ),
-                        const Spacer(),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => _loadDetails(forceRefresh: true),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.refresh_rounded, size: 14, color: theme.colorScheme.primary),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '重新加载',
-                                  style: TextStyle(fontSize: 12, color: theme.colorScheme.primary, fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : _buildClickableDescription(
-                      (_isTranslated && _translatedDescription.isNotEmpty)
-                          ? _translatedDescription
-                          : _details?.description ?? '暂无描述',
-                      theme,
+              ? Row(
+                  children: [
+                    Icon(
+                      Icons.wifi_off_rounded,
+                      size: 16,
+                      color: theme.colorScheme.error,
                     ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '详情加载失败',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                    const Spacer(),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _loadDetails(forceRefresh: true),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.refresh_rounded,
+                              size: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '重新加载',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : _buildClickableDescription(
+                  (_isTranslated && _translatedDescription.isNotEmpty)
+                      ? _translatedDescription
+                      : _details?.description ?? '暂无描述',
+                  theme,
+                ),
 
           // Twitter-Style Minimalist Translation Trigger
-          if (!_isLoadingDetails && 
-              _details != null && 
+          if (!_isLoadingDetails &&
+              _details != null &&
               AppSettings.instance.enableTranslation) ...[
             const SizedBox(height: 8),
             Align(
@@ -2330,7 +2738,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                       onTap: _handleTranslation,
                       borderRadius: BorderRadius.circular(4),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 2,
+                        ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -2341,7 +2752,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              _isTranslated ? '显示原文' : '翻译简介和标签为$targetLangName',
+                              _isTranslated
+                                  ? '显示原文'
+                                  : '翻译简介和标签为$targetLangName',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
@@ -2354,7 +2767,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                                 '(由$engineName提供)',
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: theme.colorScheme.onSurface.withOpacity(0.4),
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.4,
+                                  ),
                                 ),
                               ),
                             ],
@@ -2383,64 +2798,269 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
     );
   }
 
+  Widget _buildRelatedWorksSection(ThemeData theme) {
+    final items = _details?.relatedWorks ?? const [];
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth > 600 ? 3 : 2;
+        const spacing = 10.0;
+
+        return GridView.builder(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+            childAspectRatio: 0.72,
+          ),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              color: theme.colorScheme.surface,
+              elevation: 2,
+              shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.06),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
+                ),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ImageDetailScreen(
+                        image: MoelyImage(
+                          id: item.id,
+                          title: item.title.isNotEmpty ? item.title : null,
+                          user: item.artist.isNotEmpty
+                              ? item.artist
+                              : 'Unknown',
+                          category: item.category.isNotEmpty
+                              ? item.category
+                              : 'Other',
+                          urls: item.thumb,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CachedNetworkImage(
+                            cacheManager: AppImageCacheManager(),
+                            imageUrl: item.thumb,
+                            httpHeaders: {
+                              'User-Agent': UserAgentService.userAgent,
+                            },
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) => Container(
+                              color: theme.colorScheme.surfaceContainerHighest,
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            errorWidget: (context, url, error) => Container(
+                              color: theme.colorScheme.surfaceContainerHighest,
+                              child: const Center(
+                                child: Icon(
+                                  Icons.broken_image_rounded,
+                                  size: 28,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (item.score > 0)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.tag_rounded,
+                                      size: 10,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      '${item.score}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title.isNotEmpty
+                                ? item.title
+                                : 'ID: ${item.id}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              _buildRelatedPlatformIcon(item.category, theme),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  item.artist.isNotEmpty
+                                      ? item.artist
+                                      : 'Unknown',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildRelatedPlatformIcon(String category, ThemeData theme) {
+    final cat = category.toLowerCase();
+    if (cat == 'pixiv') {
+      return FaIcon(
+        FontAwesomeIcons.pixiv,
+        size: 11,
+        color: theme.colorScheme.primary,
+      );
+    } else if (cat == 'twitter') {
+      return FaIcon(
+        FontAwesomeIcons.squareTwitter,
+        size: 11,
+        color: theme.colorScheme.primary,
+      );
+    } else {
+      return Icon(
+        Icons.alternate_email_rounded,
+        size: 11,
+        color: theme.colorScheme.primary,
+      );
+    }
+  }
+
   Widget _buildClickableDescription(String text, ThemeData theme) {
     if (text.isEmpty) return const SizedBox.shrink();
 
     final List<InlineSpan> spans = [];
     final linkRegex = RegExp(r'\[([^\]]+)\]\(([^)]+)\)');
-    
+
     int lastIdx = 0;
     final matches = linkRegex.allMatches(text);
-    
+
     for (final match in matches) {
       // 1. Add plain text before match
       if (match.start > lastIdx) {
-        spans.add(TextSpan(
-          text: text.substring(lastIdx, match.start),
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: theme.colorScheme.onSurface.withOpacity(0.85),
+        spans.add(
+          TextSpan(
+            text: text.substring(lastIdx, match.start),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+            ),
           ),
-        ));
+        );
       }
-      
+
       // 2. Add clickable link
       final linkText = match.group(1) ?? '';
       final url = match.group(2) ?? '';
-      
-      spans.add(TextSpan(
-        text: linkText,
-        style: TextStyle(
-          fontSize: 13,
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.bold,
-          decoration: TextDecoration.underline,
+
+      spans.add(
+        TextSpan(
+          text: linkText,
+          style: TextStyle(
+            fontSize: 13,
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.bold,
+            decoration: TextDecoration.underline,
+          ),
+          recognizer: TapGestureRecognizer()
+            ..onTap = () {
+              UrlHandlerService.handleUrl(context, url);
+            },
         ),
-        recognizer: TapGestureRecognizer()
-          ..onTap = () {
-            UrlHandlerService.handleUrl(context, url);
-          },
-      ));
-      
+      );
+
       lastIdx = match.end;
     }
-    
+
     // 3. Add remaining text
     if (lastIdx < text.length) {
-      spans.add(TextSpan(
-        text: text.substring(lastIdx),
-        style: TextStyle(
-          fontSize: 13,
-          height: 1.5,
-          color: theme.colorScheme.onSurface.withOpacity(0.85),
+      spans.add(
+        TextSpan(
+          text: text.substring(lastIdx),
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+          ),
         ),
-      ));
+      );
     }
-    
-    return RichText(
-      text: TextSpan(children: spans),
-    );
+
+    return RichText(text: TextSpan(children: spans));
   }
 
   Widget _buildTagsChipCloud(ThemeData theme) {
@@ -2460,9 +3080,11 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withOpacity(0.06),
+              color: theme.colorScheme.primary.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: theme.colorScheme.primary.withOpacity(0.12)),
+              border: Border.all(
+                color: theme.colorScheme.primary.withValues(alpha: 0.12),
+              ),
             ),
             child: Text(
               '#暂无标签',
@@ -2477,7 +3099,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
       );
     }
 
-    final List<String> translatedTagList = _isTranslated && _translatedTags.isNotEmpty
+    final List<String> translatedTagList =
+        _isTranslated && _translatedTags.isNotEmpty
         ? _translatedTags.split(RegExp(r'[,，、]+')).map((s) => s.trim()).toList()
         : [];
 
@@ -2492,9 +3115,13 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
 
         // Determine the display tag text
         String displayTag;
-        if (_isTranslated && translatedTagList.length > currentIdx && translatedTagList[currentIdx].isNotEmpty) {
+        if (_isTranslated &&
+            translatedTagList.length > currentIdx &&
+            translatedTagList[currentIdx].isNotEmpty) {
           final translatedText = translatedTagList[currentIdx];
-          displayTag = translatedText.startsWith('#') ? translatedText : '#$translatedText';
+          displayTag = translatedText.startsWith('#')
+              ? translatedText
+              : '#$translatedText';
         } else {
           if (tag.contains('|slug:')) {
             displayTag = tag.split('|slug:').first;
@@ -2504,7 +3131,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
         }
 
         final cleanTag = displayTag.replaceAll('#', '');
-        
+
         String targetSlug;
         if (tag.contains('|slug:')) {
           targetSlug = tag.split('|slug:').last;
@@ -2520,17 +3147,23 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => TagGridScreen(tag: targetSlug, displayName: cleanTag),
+                    builder: (context) =>
+                        TagGridScreen(tag: targetSlug, displayName: cleanTag),
                   ),
                 );
               },
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withOpacity(0.06),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: theme.colorScheme.primary.withOpacity(0.12)),
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                  ),
                 ),
                 child: Text(
                   displayTag,
@@ -2548,15 +3181,17 @@ class _ImageDetailScreenState extends State<ImageDetailScreen> with SingleTicker
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: theme.colorScheme.onSurface.withOpacity(0.05),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: theme.colorScheme.onSurface.withOpacity(0.1)),
+              border: Border.all(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+              ),
             ),
             child: Text(
               displayTag,
               style: TextStyle(
                 fontSize: 12,
-                color: theme.colorScheme.onSurface.withOpacity(0.55),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -2610,7 +3245,9 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer> {
           Positioned.fill(
             child: PageView.builder(
               controller: _pageController,
-              physics: _isZoomed ? const NeverScrollableScrollPhysics() : const BouncingScrollPhysics(),
+              physics: _isZoomed
+                  ? const NeverScrollableScrollPhysics()
+                  : const BouncingScrollPhysics(),
               itemCount: widget.imageUrls.length,
               onPageChanged: (idx) {
                 setState(() {
@@ -2633,8 +3270,8 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer> {
           // Fullscreen Header: Back button & Page Indicator
           Positioned(
             top: MediaQuery.of(context).padding.top + 10,
-            left: 16,
-            right: 16,
+            left: 8,
+            right: 8,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -2642,14 +3279,20 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer> {
                   child: Container(
                     color: Colors.black45,
                     child: IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                      ),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ),
                 ),
                 if (widget.imageUrls.length > 1)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black45,
                       borderRadius: BorderRadius.circular(20),
@@ -2687,11 +3330,13 @@ class FullscreenImageItem extends StatefulWidget {
   State<FullscreenImageItem> createState() => _FullscreenImageItemState();
 }
 
-class _FullscreenImageItemState extends State<FullscreenImageItem> with SingleTickerProviderStateMixin {
-  final TransformationController _transformationController = TransformationController();
+class _FullscreenImageItemState extends State<FullscreenImageItem>
+    with SingleTickerProviderStateMixin {
+  final TransformationController _transformationController =
+      TransformationController();
   TapDownDetails? _doubleTapDetails;
   bool _isZoomed = false;
-  
+
   AnimationController? _animationController;
   Animation<Matrix4>? _animation;
 
@@ -2728,15 +3373,16 @@ class _FullscreenImageItemState extends State<FullscreenImageItem> with SingleTi
     _animation?.removeListener(_onAnimationTick);
     _animationController!.stop();
 
-    _animation = Matrix4Tween(
-      begin: _transformationController.value,
-      end: targetMatrix,
-    ).animate(
-      CurvedAnimation(
-        parent: _animationController!,
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    _animation =
+        Matrix4Tween(
+          begin: _transformationController.value,
+          end: targetMatrix,
+        ).animate(
+          CurvedAnimation(
+            parent: _animationController!,
+            curve: Curves.easeOutCubic,
+          ),
+        );
 
     _animation!.addListener(_onAnimationTick);
     _animationController!.forward(from: 0.0);
@@ -2756,10 +3402,10 @@ class _FullscreenImageItemState extends State<FullscreenImageItem> with SingleTi
       final double scale = 2.5;
       final x = -position.dx * (scale - 1.0);
       final y = -position.dy * (scale - 1.0);
-      
+
       final targetMatrix = Matrix4.identity()
-        ..translate(x, y)
-        ..scale(scale);
+        ..translateByDouble(x, y, 0, 1)
+        ..scaleByDouble(scale, scale, scale, 1);
 
       _runAnimation(targetMatrix);
     }
@@ -2780,8 +3426,13 @@ class _FullscreenImageItemState extends State<FullscreenImageItem> with SingleTi
             imageUrl: widget.imageUrl,
             httpHeaders: {'User-Agent': UserAgentService.userAgent},
             fit: BoxFit.contain,
-            placeholder: (context, url) => const CircularProgressIndicator(color: Colors.white70),
-            errorWidget: (context, url, error) => const Icon(Icons.broken_image_rounded, color: Colors.white38, size: 48),
+            placeholder: (context, url) =>
+                const CircularProgressIndicator(color: Colors.white70),
+            errorWidget: (context, url, error) => const Icon(
+              Icons.broken_image_rounded,
+              color: Colors.white38,
+              size: 48,
+            ),
           ),
         ),
       ),
@@ -2916,10 +3567,7 @@ class _LiquidGlassCirclePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LiquidGlassCirclePainter oldDelegate) {
-    return oldDelegate.isDark != isDark || oldDelegate.surfaceColor != surfaceColor;
+    return oldDelegate.isDark != isDark ||
+        oldDelegate.surfaceColor != surfaceColor;
   }
 }
-
-
-
-

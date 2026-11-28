@@ -15,6 +15,8 @@ import '../views/latest_tab.dart';
 import '../views/my_widgets_screen.dart';
 import '../views/widget_image_viewer_screen.dart';
 import '../views/kanban_screen.dart';
+import '../views/artists_list_screen.dart';
+import '../views/artist_profile_screen.dart';
 import 'settings_service.dart';
 import 'auth_service.dart';
 import '../utils/toast_helper.dart';
@@ -255,7 +257,7 @@ class UrlHandlerService {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(dialogContext),
-                    child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+                    child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
                   ),
                   ElevatedButton(
                     onPressed: () {
@@ -432,7 +434,34 @@ class UrlHandlerService {
       return true;
     }
 
-    // 6. Latest / Homepage: / or /page/<num>/
+    // 6. Artists library page: /artists or /artists/
+    if (path == '/artists' || path == '/artists/') {
+      Navigator.push(
+        navContext,
+        MaterialPageRoute(
+          builder: (context) => const ArtistsListScreen(),
+        ),
+      );
+      return true;
+    }
+
+    // 7. Artist profile page: /artist/<artist_uid>/(page/<num>/)?
+    final artistMatch = RegExp(r'^/artist/([^/]+)').firstMatch(path);
+    if (artistMatch != null) {
+      final artistUid = Uri.decodeComponent(artistMatch.group(1)!);
+      Navigator.push(
+        navContext,
+        MaterialPageRoute(
+          builder: (context) => ArtistProfileScreen(
+            artistUid: artistUid,
+            artistName: artistUid,
+          ),
+        ),
+      );
+      return true;
+    }
+
+    // 8. Latest / Homepage: / or /page/<num>/
     if (path == '/' || path == '') {
       Navigator.popUntil(navContext, (route) => route.isFirst);
       HomeScreen.homeKey.currentState?.switchTab(0); // Switch to Latest Tab

@@ -78,8 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  theme.colorScheme.primaryContainer.withOpacity(0.4),
-                  theme.colorScheme.background,
+                  theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
+                  theme.colorScheme.surface,
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -102,10 +102,10 @@ class _LoginScreenState extends State<LoginScreen> {
           // 2. Main Login Area
           Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              padding: const EdgeInsets.symmetric(horizontal: 8.0),
               child: Card(
                 elevation: 4,
-                shadowColor: theme.colorScheme.shadow.withOpacity(0.08),
+                shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.08),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 32.0),
@@ -131,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text(
                         '登录萌哩账号，探索次元美图',
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface.withOpacity(0.5),
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                           fontSize: 14,
                         ),
                       ),
@@ -141,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceVariant.withOpacity(0.4),
+                          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(
@@ -154,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   height: 1.4,
                                   fontSize: 12,
-                                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                                 ),
                               ),
                             ),

@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:dio/dio.dart';
 import '../models/promo_item.dart';
 import 'user_agent_service.dart';
 

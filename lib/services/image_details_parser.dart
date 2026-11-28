@@ -18,7 +18,8 @@ class ImageDetailsParser {
           final cleanTitle = cached.title.replaceFirst(RegExp(r'^id[:：]\s*', caseSensitive: false), '').trim();
           final isValidCache = cached.id.isNotEmpty && 
                                cached.title.isNotEmpty && 
-                               cleanTitle.isNotEmpty;
+                               cleanTitle.isNotEmpty &&
+                               cachedMap.containsKey('relatedWorks');
           if (isValidCache) {
             return cached;
           }
@@ -335,6 +336,32 @@ class ImageDetailsParser {
         }
       } catch (_) {}
 
+      // 9. Extract precomputed related works JSON if present
+      final List<RelatedWork> relatedWorks = [];
+      try {
+        final relatedRegex = RegExp(
+          r'''<script\s+id=["']?related-works["']?[^>]*>([\s\S]*?)</script>''',
+          caseSensitive: false,
+        );
+        final relatedMatch = relatedRegex.firstMatch(html);
+        if (relatedMatch != null) {
+          final jsonStr = relatedMatch.group(1)?.trim() ?? '';
+          if (jsonStr.isNotEmpty) {
+            final decoded = json.decode(jsonStr);
+            if (decoded is List) {
+              for (final item in decoded) {
+                if (item is Map<String, dynamic>) {
+                  final rw = RelatedWork.fromJson(item);
+                  if (rw.id.isNotEmpty && rw.thumb.isNotEmpty) {
+                    relatedWorks.add(rw);
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+
       final details = ImageDetails(
         id: id,
         title: title,
@@ -350,6 +377,7 @@ class ImageDetailsParser {
         user: user,
         artistUid: artistUid,
         hasArtistPage: hasArtistPage,
+        relatedWorks: relatedWorks,
       );
 
       // Save to offline details cache

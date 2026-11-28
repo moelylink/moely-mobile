@@ -6,6 +6,7 @@ import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.app.PendingIntent
@@ -21,9 +22,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewTreeObserver
@@ -34,9 +33,11 @@ class MainActivity : FlutterActivity() {
     private val BROWSER_CHANNEL = "link.moely.mobile/browser"
 
     private var nativeSplashContainer: FrameLayout? = null
-    private var systemSplashScreenView: android.window.SplashScreenView? = null
-    private var isLottieDrawn = false
+    private var isLottieLaidOut = false
+    private var isLottieCompositionLoaded = false
+    private var isSystemSplashReleased = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     private var isFlutterUiDisplayed = false
+    private var isLottieAnimationStarted = false
     private var isSplashDismissed = false
     private var pendingDismiss = false
 
@@ -48,30 +49,40 @@ class MainActivity : FlutterActivity() {
         ).toInt()
     }
 
-    private fun getStatusBarHeight(): Int {
-        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else dpToPx(24f)
-    }
+    // A TextureView avoids Flutter's SurfaceView first-frame draw gate hiding this overlay.
+    override fun getRenderMode(): RenderMode = RenderMode.texture
 
-    private fun dismissSystemSplashScreen() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            systemSplashScreenView?.let { view ->
-                view.remove()
-                systemSplashScreenView = null
+    private fun nativeLottieView(): LottieAnimationView? =
+        nativeSplashContainer?.getChildAt(0) as? LottieAnimationView
+
+    private fun startNativeLottieIfReady() {
+        val lottieView = nativeLottieView() ?: return
+        if (isSplashDismissed || pendingDismiss || isLottieAnimationStarted || !isLottieLaidOut ||
+            !isLottieCompositionLoaded || !hasWindowFocus() || !isSystemSplashReleased) return
+
+        isLottieAnimationStarted = true
+        // Start on the next animation frame, after the system splash has been removed.
+        lottieView.postOnAnimation {
+            if (isSplashDismissed || isDestroyed) return@postOnAnimation
+            if (!hasWindowFocus()) {
+                isLottieAnimationStarted = false
+                return@postOnAnimation
             }
+            lottieView.progress = 0f
+            Log.i(TAG, "Starting native Lottie animation at frame 0")
+            lottieView.playAnimation()
         }
     }
 
     private fun setupNativeLottieSplash() {
-        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
         val bgColor = if (isNight) Color.parseColor("#222222") else Color.parseColor("#FFFFFF")
-
         val container = FrameLayout(this).apply {
             setBackgroundColor(bgColor)
             isClickable = true
             isFocusable = true
         }
-
         val sizePx = dpToPx(320f)
         val lottieView = LottieAnimationView(this).apply {
             setAnimation("moely_loader.json")
@@ -81,41 +92,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         container.addView(lottieView)
-
-        val skipButton = TextView(this).apply {
-            text = "跳过"
-            textSize = 13f
-            setTextColor(if (isNight) Color.WHITE else Color.parseColor("#222222"))
-            setPadding(
-                dpToPx(14f),
-                dpToPx(6f),
-                dpToPx(14f),
-                dpToPx(6f)
-            )
-            val bgDrawable = GradientDrawable().apply {
-                cornerRadius = dpToPx(16f).toFloat()
-                setColor(if (isNight) Color.parseColor("#20FFFFFF") else Color.parseColor("#15000000"))
-                setStroke(
-                    dpToPx(1f),
-                    if (isNight) Color.parseColor("#30FFFFFF") else Color.parseColor("#25000000")
-                )
-            }
-            background = bgDrawable
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                topMargin = getStatusBarHeight() + dpToPx(16f)
-                marginEnd = dpToPx(16f)
-            }
-            setOnClickListener {
-                dismissNativeSplash()
-            }
-        }
-        container.addView(skipButton)
-
-        this.nativeSplashContainer = container
+        nativeSplashContainer = container
         addContentView(
             container,
             ViewGroup.LayoutParams(
@@ -124,36 +101,45 @@ class MainActivity : FlutterActivity() {
             )
         )
 
-        // 核心锁相：在 Lottie 容器完成测量布局、即将绘制首帧的瞬间移出系统原生启动遮罩，杜绝黑屏空窗期
         container.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (container.viewTreeObserver.isAlive) {
                     container.viewTreeObserver.removeOnPreDrawListener(this)
                 }
-                isLottieDrawn = true
-                dismissSystemSplashScreen()
+                isLottieLaidOut = true
+                startNativeLottieIfReady()
                 return true
             }
         })
-
-        // 超时兜底（1.5s）：避免极端系统异常导致原生 Splash 未能释放
-        container.postDelayed({
-            dismissSystemSplashScreen()
-        }, 1500)
-
+        lottieView.addLottieOnCompositionLoadedListener {
+            Log.i(TAG, "Native Lottie composition loaded")
+            isLottieCompositionLoaded = true
+            startNativeLottieIfReady()
+        }
         lottieView.addAnimatorListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
+                Log.i(TAG, "Native Lottie animation ended")
                 dismissNativeSplash()
             }
         })
 
-        lottieView.playAnimation()
+        // Fallback for devices that never deliver Android's splash exit callback.
+        container.postDelayed({
+            if (!isSplashDismissed && !isLottieAnimationStarted) {
+                Log.w(TAG, "Native splash watchdog triggered")
+                isSystemSplashReleased = true
+                nativeSplashContainer?.alpha = 1f
+                startNativeLottieIfReady()
+            }
+            container.postDelayed({
+                if (!isSplashDismissed) dismissNativeSplash(force = true)
+            }, 4000)
+        }, 8000)
     }
 
-    private fun dismissNativeSplash() {
+    private fun dismissNativeSplash(force: Boolean = false) {
         if (isSplashDismissed) return
-        if (!isFlutterUiDisplayed) {
-            // 若 Flutter 首帧尚未完成，挂起等待首帧上屏的一瞬间平滑移交
+        if (!force && !isFlutterUiDisplayed) {
             pendingDismiss = true
             return
         }
@@ -161,7 +147,7 @@ class MainActivity : FlutterActivity() {
         nativeSplashContainer?.let { container ->
             container.animate()
                 .alpha(0f)
-                .setDuration(350)
+                .setDuration(250)
                 .withEndAction {
                     (container.parent as? ViewGroup)?.removeView(container)
                     nativeSplashContainer = null
@@ -175,20 +161,28 @@ class MainActivity : FlutterActivity() {
         setupNativeLottieSplash()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { splashScreenView ->
-                if (isLottieDrawn) {
-                    splashScreenView.remove()
-                } else {
-                    this.systemSplashScreenView = splashScreenView
-                }
+                // Installing an exit listener makes the activity responsible for removal.
+                splashScreenView.remove()
+                isSystemSplashReleased = true
+                Log.i(TAG, "Android system splash removed")
+                startNativeLottieIfReady()
             }
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) startNativeLottieIfReady()
+    }
+
     override fun onFlutterUiDisplayed() {
         super.onFlutterUiDisplayed()
+        Log.i(TAG, "Flutter first frame displayed")
         isFlutterUiDisplayed = true
         if (pendingDismiss) {
             dismissNativeSplash()
+        } else {
+            startNativeLottieIfReady()
         }
     }
 
@@ -215,6 +209,7 @@ class MainActivity : FlutterActivity() {
                         "DailyImageLandscapeProvider" -> DailyImageLandscapeProvider::class.java
                         "PetWidgetProvider" -> PetWidgetProvider::class.java
                         "GalleryWidgetProvider" -> GalleryWidgetProvider::class.java
+                        "ColorCardWidgetProvider" -> ColorCardWidgetProvider::class.java
                         else -> null
                     }
                     if (cls == null) {
@@ -380,6 +375,7 @@ class MainActivity : FlutterActivity() {
                         "DailyImageLandscapeProvider" -> DailyImageLandscapeProvider::class.java
                         "PetWidgetProvider" -> PetWidgetProvider::class.java
                         "GalleryWidgetProvider" -> GalleryWidgetProvider::class.java
+                        "ColorCardWidgetProvider" -> ColorCardWidgetProvider::class.java
                         else -> null
                     }
                     if (cls != null) {
@@ -397,9 +393,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "updatePetStatus" -> {
+                    val assetPath = call.argument<String>("assetPath") ?: "assets/pet/capoo/play.webp"
                     val emoji = call.argument<String>("emoji") ?: "🐱"
                     val bubbleText = call.argument<String>("bubbleText") ?: ""
                     prefs.edit()
+                        .putString("flutter.pet_asset_path", assetPath)
                         .putString("flutter.pet_emoji", emoji)
                         .putString("flutter.pet_bubble_text", bubbleText)
                         .apply()
@@ -408,11 +406,13 @@ class MainActivity : FlutterActivity() {
                     val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
                     val petProvider = ComponentName(applicationContext, PetWidgetProvider::class.java)
                     val petIds = appWidgetManager.getAppWidgetIds(petProvider)
-                    val petIntent = Intent(applicationContext, PetWidgetProvider::class.java).apply {
-                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, petIds)
+                    if (petIds != null && petIds.isNotEmpty()) {
+                        val petIntent = Intent(applicationContext, PetWidgetProvider::class.java).apply {
+                            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, petIds)
+                        }
+                        sendBroadcast(petIntent)
                     }
-                    sendBroadcast(petIntent)
                     result.success(true)
                 }
                 "setGalleryImages" -> {
@@ -578,13 +578,27 @@ class MainActivity : FlutterActivity() {
                                     "customName" to customName
                                 ))
                             }
+
+                            // 6. Color Card (色彩灵感卡)
+                            val colorCardProvider = ComponentName(applicationContext, ColorCardWidgetProvider::class.java)
+                            appWidgetManager.getAppWidgetIds(colorCardProvider)?.forEach { id ->
+                                val customName = prefs.getString("flutter.widget_custom_name_$id", "")?.takeIf { it.isNotEmpty() }
+                                    ?: "色彩灵感卡"
+                                list.add(mapOf(
+                                    "id" to id,
+                                    "type" to "color_card",
+                                    "provider" to "ColorCardWidgetProvider",
+                                    "customName" to customName
+                                ))
+                            }
                             // 自动兜底：对已识别到的桌面微件主动派发一次刷新广播，确保未初始化微件点亮
                             val providersToSync = listOf(
                                 GalleryWidgetProvider::class.java to galleryProvider,
                                 PetWidgetProvider::class.java to petProvider,
                                 MoelyWidgetProvider::class.java to moelyProvider,
                                 DailyImagePortraitProvider::class.java to portraitProvider,
-                                DailyImageLandscapeProvider::class.java to landscapeProvider
+                                DailyImageLandscapeProvider::class.java to landscapeProvider,
+                                ColorCardWidgetProvider::class.java to colorCardProvider
                             )
                             for ((cls, comp) in providersToSync) {
                                 val activeIds = appWidgetManager.getAppWidgetIds(comp)

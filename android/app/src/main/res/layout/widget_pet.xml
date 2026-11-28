@@ -39,23 +39,24 @@
             android:layout_below="@id/pet_bubble_layout"
             android:layout_margin="8dp">
 
-            <!-- ImageView for WebP/Bitmap assets -->
+            <!-- ImageView for WebP/Bitmap character state images -->
             <ImageView
                 android:id="@+id/pet_image"
-                android:layout_width="100dp"
-                android:layout_height="100dp"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:layout_centerInParent="true"
+                android:adjustViewBounds="true"
                 android:scaleType="fitCenter"
-                android:visibility="gone" />
+                android:visibility="visible" />
 
-            <!-- TextView for Emoji pet (default fallback) -->
+            <!-- TextView for fallback -->
             <TextView
                 android:id="@+id/pet_emoji"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_centerInParent="true"
-                android:text="🐱"
-                android:textSize="54sp" />
+                android:textSize="40sp"
+                android:visibility="gone" />
         </RelativeLayout>
 
         <!-- Interactive Action Bar -->

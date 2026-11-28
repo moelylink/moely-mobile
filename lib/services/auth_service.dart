@@ -6,19 +6,26 @@ import '../views/login_screen.dart';
 
 class AuthService extends ChangeNotifier {
   AuthService._privateConstructor() {
-    _currentSession = _client.auth.currentSession;
-    // 监听 Supabase 会话状态变更
-    _client.auth.onAuthStateChange.listen((data) {
-      _currentSession = data.session;
-      debugPrint("Auth State Change: Event = ${data.event}, User = ${currentUser?.email}");
-      notifyListeners();
-      _handleAuthTransition();
-    });
+    _initAuthListener();
+  }
+
+  void _initAuthListener() {
+    try {
+      _currentSession = _client.auth.currentSession;
+      _client.auth.onAuthStateChange.listen((data) {
+        _currentSession = data.session;
+        debugPrint("Auth State Change: Event = ${data.event}, User = ${currentUser?.email}");
+        notifyListeners();
+        _handleAuthTransition();
+      });
+    } catch (e) {
+      debugPrint('[AuthService] Supabase not yet initialized or listen failed: $e');
+    }
   }
 
   static final AuthService instance = AuthService._privateConstructor();
   
-  final SupabaseClient _client = Supabase.instance.client;
+  SupabaseClient get _client => Supabase.instance.client;
   Session? _currentSession;
 
   /// 外部显式更新 Session 并分发状态变更
@@ -73,15 +80,33 @@ class AuthService extends ChangeNotifier {
   }
 
   // Reactivity state
-  bool get isLoggedIn => _currentSession != null || _client.auth.currentSession != null;
-  Session? get currentSession => _currentSession ?? _client.auth.currentSession;
+  bool get isLoggedIn {
+    try {
+      return _currentSession != null || _client.auth.currentSession != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Session? get currentSession {
+    try {
+      return _currentSession ?? _client.auth.currentSession;
+    } catch (_) {
+      return null;
+    }
+  }
+
   User? get currentUser => currentSession?.user;
   String get userEmail => currentUser?.email ?? '';
   String get userId => currentUser?.id ?? '';
 
   /// 登出
   Future<void> signOut() async {
-    await _client.auth.signOut();
+    try {
+      await _client.auth.signOut();
+    } catch (e) {
+      debugPrint('[AuthService] signOut error: $e');
+    }
     _currentSession = null;
     notifyListeners();
   }

@@ -29,7 +29,8 @@ class CacheManagementScreen extends StatefulWidget {
   State<CacheManagementScreen> createState() => _CacheManagementScreenState();
 }
 
-class _CacheManagementScreenState extends State<CacheManagementScreen> with TickerProviderStateMixin {
+class _CacheManagementScreenState extends State<CacheManagementScreen>
+    with TickerProviderStateMixin {
   int _imagesSize = 0;
   int _detailsSize = 0; // Combined details_cache + index_cache
   int _favoritesSize = 0;
@@ -59,19 +60,19 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
 
   // Animation controller for smooth segment value transitions
   late AnimationController _chartValuesController;
-  
+
   double _oldImagesVal = 0.0;
   double _targetImagesVal = 0.0;
-  
+
   double _oldDetailsVal = 0.0;
   double _targetDetailsVal = 0.0;
-  
+
   double _oldFavoritesVal = 0.0;
   double _targetFavoritesVal = 0.0;
 
   double _oldWebviewVal = 0.0;
   double _targetWebviewVal = 0.0;
-  
+
   double _oldOtherVal = 0.0;
   double _targetOtherVal = 0.0;
 
@@ -84,7 +85,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
   @override
   void initState() {
     super.initState();
-    
+
     _initialScaleController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
@@ -98,7 +99,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       vsync: this,
       duration: const Duration(milliseconds: 350),
     );
-    
+
     _loadSizes(isInitial: true);
   }
 
@@ -118,188 +119,207 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
     }
 
     try {
+      final docDir = await getApplicationDocumentsDirectory();
+      final supportDir = await getApplicationSupportDirectory();
+      final tempDir = await getTemporaryDirectory();
+      final parentDir = tempDir.parent;
 
-    final docDir = await getApplicationDocumentsDirectory();
-    final supportDir = await getApplicationSupportDirectory();
-    final tempDir = await getTemporaryDirectory();
-    final parentDir = tempDir.parent;
+      final imgDir = await CacheHelper.getImagesCacheDir();
+      final detDirs = [
+        Directory('${supportDir.path}/details_cache'),
+        Directory('${tempDir.path}/details_cache'),
+        Directory('${docDir.path}/details_cache'),
+      ];
+      final idxDirs = [
+        Directory('${supportDir.path}/index_cache'),
+        Directory('${tempDir.path}/index_cache'),
+        Directory('${docDir.path}/index_cache'),
+      ];
+      final favDir = await CacheHelper.getFavoritesCacheDir();
+      final webDir = await CacheHelper.getWebViewCacheDir();
 
-    final imgDir = await CacheHelper.getImagesCacheDir();
-    final detDirs = [
-      Directory('${supportDir.path}/details_cache'),
-      Directory('${tempDir.path}/details_cache'),
-      Directory('${docDir.path}/details_cache'),
-    ];
-    final idxDirs = [
-      Directory('${supportDir.path}/index_cache'),
-      Directory('${tempDir.path}/index_cache'),
-      Directory('${docDir.path}/index_cache'),
-    ];
-    final favDir = await CacheHelper.getFavoritesCacheDir();
-    final webDir = await CacheHelper.getWebViewCacheDir();
+      final imgS = await CacheHelper.getDirSize(imgDir);
+      int detS = 0;
+      for (final d in detDirs) {
+        detS += await CacheHelper.getDirSize(d);
+      }
+      int idxS = 0;
+      for (final d in idxDirs) {
+        idxS += await CacheHelper.getDirSize(d);
+      }
+      final favS = await CacheHelper.getDirSize(favDir);
+      final webS = await CacheHelper.getDirSize(webDir);
 
-    final imgS = await CacheHelper.getDirSize(imgDir);
-    int detS = 0;
-    for (final d in detDirs) {
-      detS += await CacheHelper.getDirSize(d);
-    }
-    int idxS = 0;
-    for (final d in idxDirs) {
-      idxS += await CacheHelper.getDirSize(d);
-    }
-    final favS = await CacheHelper.getDirSize(favDir);
-    final webS = await CacheHelper.getDirSize(webDir);
-    
-    // 1. Scan code_cache (Android V8 compilation shader & bytecode cache)
-    int codeCacheS = 0;
-    final codeCacheDir = Directory('${parentDir.path}/code_cache');
-    if (codeCacheDir.existsSync()) {
-      codeCacheS = await CacheHelper.getDirSize(codeCacheDir);
-    }
+      // 1. Scan code_cache (Android V8 compilation shader & bytecode cache)
+      int codeCacheS = 0;
+      final codeCacheDir = Directory('${parentDir.path}/code_cache');
+      if (codeCacheDir.existsSync()) {
+        codeCacheS = await CacheHelper.getDirSize(codeCacheDir);
+      }
 
-    // 2. Scan the rest of tempDir (excluding libCachedImageData and WebView)
-    int restTempS = 0;
-    if (tempDir.existsSync()) {
-      try {
-        final List<FileSystemEntity> files = tempDir.listSync(recursive: true);
-        for (final FileSystemEntity file in files) {
-          if (file is File) {
-            final path = file.path;
-            if (path.contains('libCachedImageData') || path.contains('WebView') || path.contains('app_webview') || path.contains('details_cache') || path.contains('index_cache')) {
-              continue;
-            }
-            restTempS += file.lengthSync();
-          }
-        }
-      } catch (_) {}
-    }
-    
-    final excludedFolders = [
-      imgDir.path,
-      ...detDirs.map((d) => d.path),
-      ...idxDirs.map((d) => d.path),
-      favDir.path,
-      '${supportDir.path}/settings',
-      '${supportDir.path}/MoelyDownloads',
-      '${docDir.path}/MoelyDownloads',
-    ];
-    final customDownloadPath = AppSettings.instance.downloadPath;
-    if (customDownloadPath.isNotEmpty) {
-      excludedFolders.add(customDownloadPath);
-    }
-    
-    int tempResourcesS = restTempS;
-    
-    void calculateOtherCacheSize(Directory dir) {
-      if (!dir.existsSync()) return;
-      try {
-        final list = dir.listSync(recursive: true);
-        for (final entity in list) {
-          if (entity is File) {
-            final path = entity.path;
-            
-            // Check if file is in any excluded folders
-            bool isExcluded = false;
-            for (final folder in excludedFolders) {
-              if (path.startsWith(folder)) {
-                isExcluded = true;
-                break;
+      // 2. Scan the rest of tempDir (excluding libCachedImageData and WebView)
+      int restTempS = 0;
+      if (tempDir.existsSync()) {
+        try {
+          final List<FileSystemEntity> files = tempDir.listSync(
+            recursive: true,
+          );
+          for (final FileSystemEntity file in files) {
+            if (file is File) {
+              final path = file.path;
+              if (path.contains('libCachedImageData') ||
+                  path.contains('WebView') ||
+                  path.contains('app_webview') ||
+                  path.contains('details_cache') ||
+                  path.contains('index_cache')) {
+                continue;
               }
+              restTempS += file.lengthSync();
             }
-            if (isExcluded) continue;
-            
-            // Also exclude app_settings.json in docDir root (for backward compatible/migrating states)
-            final name = p.basename(path);
-            if (name == 'app_settings.json') {
-              continue;
-            }
-            
-            // Exclude SQLite databases
-            final ext = p.extension(path).toLowerCase();
-            if (ext == '.db' || ext == '.db-shm' || ext == '.db-wal') {
-              continue;
-            }
-            
-            // Otherwise, it is a miscellaneous cache file
-            tempResourcesS += entity.lengthSync();
           }
-        }
-      } catch (_) {}
-    }
+        } catch (_) {}
+      }
 
-    calculateOtherCacheSize(docDir);
-    calculateOtherCacheSize(supportDir);
+      final excludedFolders = [
+        imgDir.path,
+        ...detDirs.map((d) => d.path),
+        ...idxDirs.map((d) => d.path),
+        favDir.path,
+        '${supportDir.path}/settings',
+        '${supportDir.path}/MoelyDownloads',
+        '${docDir.path}/MoelyDownloads',
+      ];
+      final customDownloadPath = AppSettings.instance.downloadPath;
+      if (customDownloadPath.isNotEmpty) {
+        excludedFolders.add(customDownloadPath);
+      }
 
-    int otherS = codeCacheS + tempResourcesS;
+      int tempResourcesS = restTempS;
 
-    final sysSpace = await CacheHelper.getSystemStorageInfo();
-    final systemTotal = sysSpace['totalSpace'] ?? (256 * 1024 * 1024 * 1024);
-    final systemFree = sysSpace['freeSpace'] ?? (150 * 1024 * 1024 * 1024);
+      void calculateOtherCacheSize(Directory dir) {
+        if (!dir.existsSync()) return;
+        try {
+          final list = dir.listSync(recursive: true);
+          for (final entity in list) {
+            if (entity is File) {
+              final path = entity.path;
 
-    if (mounted) {
-      setState(() {
-        // Capture current animated position as the start of the next animation if not initial
-        if (!isInitial) {
-          final progress = _chartValuesController.value;
-          _captureOldAnimatedValues(progress);
-        }
+              // Check if file is in any excluded folders
+              bool isExcluded = false;
+              for (final folder in excludedFolders) {
+                if (path.startsWith(folder)) {
+                  isExcluded = true;
+                  break;
+                }
+              }
+              if (isExcluded) continue;
 
-        _imagesSize = imgS;
-        final combinedDetailsS = detS + idxS;
-        _detailsSize = combinedDetailsS;
-        _favoritesSize = favS;
-        _webviewSize = webS;
-        _codeCacheSize = codeCacheS;
-        _tempResourcesSize = tempResourcesS;
-        _otherSize = otherS;
-        _systemTotalSpace = systemTotal;
-        _systemFreeSpace = systemFree;
-        _isLoading = false;
-        _hasError = false;
+              // Also exclude app_settings.json in docDir root (for backward compatible/migrating states)
+              final name = p.basename(path);
+              if (name == 'app_settings.json') {
+                continue;
+              }
 
-        _updateTargetValues();
+              // Exclude SQLite databases
+              final ext = p.extension(path).toLowerCase();
+              if (ext == '.db' || ext == '.db-shm' || ext == '.db-wal') {
+                continue;
+              }
+
+              // Otherwise, it is a miscellaneous cache file
+              tempResourcesS += entity.lengthSync();
+            }
+          }
+        } catch (_) {}
+      }
+
+      calculateOtherCacheSize(docDir);
+      calculateOtherCacheSize(supportDir);
+
+      int otherS = codeCacheS + tempResourcesS;
+
+      final sysSpace = await CacheHelper.getSystemStorageInfo();
+      final systemTotal = sysSpace['totalSpace'] ?? (256 * 1024 * 1024 * 1024);
+      final systemFree = sysSpace['freeSpace'] ?? (150 * 1024 * 1024 * 1024);
+
+      if (mounted) {
+        setState(() {
+          // Capture current animated position as the start of the next animation if not initial
+          if (!isInitial) {
+            final progress = _chartValuesController.value;
+            _captureOldAnimatedValues(progress);
+          }
+
+          _imagesSize = imgS;
+          final combinedDetailsS = detS + idxS;
+          _detailsSize = combinedDetailsS;
+          _favoritesSize = favS;
+          _webviewSize = webS;
+          _codeCacheSize = codeCacheS;
+          _tempResourcesSize = tempResourcesS;
+          _otherSize = otherS;
+          _systemTotalSpace = systemTotal;
+          _systemFreeSpace = systemFree;
+          _isLoading = false;
+          _hasError = false;
+
+          _updateTargetValues();
+
+          if (isInitial) {
+            _oldImagesVal = _targetImagesVal;
+            _oldDetailsVal = _targetDetailsVal;
+            _oldFavoritesVal = _targetFavoritesVal;
+            _oldWebviewVal = _targetWebviewVal;
+            _oldOtherVal = _targetOtherVal;
+            _oldCodeCacheVal = _targetCodeCacheVal;
+            _oldTempResourcesVal = _targetTempResourcesVal;
+          }
+        });
 
         if (isInitial) {
-          _oldImagesVal = _targetImagesVal;
-          _oldDetailsVal = _targetDetailsVal;
-          _oldFavoritesVal = _targetFavoritesVal;
-          _oldWebviewVal = _targetWebviewVal;
-          _oldOtherVal = _targetOtherVal;
-          _oldCodeCacheVal = _targetCodeCacheVal;
-          _oldTempResourcesVal = _targetTempResourcesVal;
+          _initialScaleController.forward(from: 0.0);
+          _chartValuesController.forward(from: 1.0);
+        } else {
+          _chartValuesController.forward(from: 0.0);
         }
-      });
-
-      if (isInitial) {
-        _initialScaleController.forward(from: 0.0);
-        _chartValuesController.forward(from: 1.0);
-      } else {
-        _chartValuesController.forward(from: 0.0);
+      }
+    } catch (e) {
+      debugPrint('Load sizes error: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasError = true;
+        });
       }
     }
-  } catch (e) {
-    debugPrint('Load sizes error: $e');
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        _hasError = true;
-      });
-    }
   }
-}
 
   void _updateTargetValues() {
-    _targetImagesVal = _selected['images'] == true ? _imagesSize.toDouble() : 0.0;
-    _targetDetailsVal = _selected['details'] == true ? _detailsSize.toDouble() : 0.0;
-    _targetFavoritesVal = _selected['favorites'] == true ? _favoritesSize.toDouble() : 0.0;
-    _targetWebviewVal = _selected['webview'] == true ? _webviewSize.toDouble() : 0.0;
+    _targetImagesVal = _selected['images'] == true
+        ? _imagesSize.toDouble()
+        : 0.0;
+    _targetDetailsVal = _selected['details'] == true
+        ? _detailsSize.toDouble()
+        : 0.0;
+    _targetFavoritesVal = _selected['favorites'] == true
+        ? _favoritesSize.toDouble()
+        : 0.0;
+    _targetWebviewVal = _selected['webview'] == true
+        ? _webviewSize.toDouble()
+        : 0.0;
 
     if (_isOtherExpanded) {
       _targetOtherVal = 0.0;
-      _targetCodeCacheVal = _selected['code_cache'] == true ? _codeCacheSize.toDouble() : 0.0;
-      _targetTempResourcesVal = _selected['temp_resources'] == true ? _tempResourcesSize.toDouble() : 0.0;
+      _targetCodeCacheVal = _selected['code_cache'] == true
+          ? _codeCacheSize.toDouble()
+          : 0.0;
+      _targetTempResourcesVal = _selected['temp_resources'] == true
+          ? _tempResourcesSize.toDouble()
+          : 0.0;
     } else {
-      _targetOtherVal = _selected['other'] == true ? _otherSize.toDouble() : 0.0;
+      _targetOtherVal = _selected['other'] == true
+          ? _otherSize.toDouble()
+          : 0.0;
       _targetCodeCacheVal = 0.0;
       _targetTempResourcesVal = 0.0;
     }
@@ -308,11 +328,23 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
   void _captureOldAnimatedValues(double progress) {
     _oldImagesVal = lerpDouble(_oldImagesVal, _targetImagesVal, progress);
     _oldDetailsVal = lerpDouble(_oldDetailsVal, _targetDetailsVal, progress);
-    _oldFavoritesVal = lerpDouble(_oldFavoritesVal, _targetFavoritesVal, progress);
+    _oldFavoritesVal = lerpDouble(
+      _oldFavoritesVal,
+      _targetFavoritesVal,
+      progress,
+    );
     _oldWebviewVal = lerpDouble(_oldWebviewVal, _targetWebviewVal, progress);
     _oldOtherVal = lerpDouble(_oldOtherVal, _targetOtherVal, progress);
-    _oldCodeCacheVal = lerpDouble(_oldCodeCacheVal, _targetCodeCacheVal, progress);
-    _oldTempResourcesVal = lerpDouble(_oldTempResourcesVal, _targetTempResourcesVal, progress);
+    _oldCodeCacheVal = lerpDouble(
+      _oldCodeCacheVal,
+      _targetCodeCacheVal,
+      progress,
+    );
+    _oldTempResourcesVal = lerpDouble(
+      _oldTempResourcesVal,
+      _targetTempResourcesVal,
+      progress,
+    );
   }
 
   void _toggleCategory(String key) {
@@ -324,7 +356,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
         _selected['code_cache'] = isChecked;
         _selected['temp_resources'] = isChecked;
       } else if (key == 'code_cache' || key == 'temp_resources') {
-        _selected['other'] = (_selected['code_cache'] == true || _selected['temp_resources'] == true);
+        _selected['other'] =
+            (_selected['code_cache'] == true ||
+            _selected['temp_resources'] == true);
       }
 
       final progress = _chartValuesController.value;
@@ -352,7 +386,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       final tempDir = await getTemporaryDirectory();
       final codeCacheDir = Directory('${tempDir.parent.path}/code_cache');
       if (codeCacheDir.existsSync()) {
-        final List<FileSystemEntity> files = codeCacheDir.listSync(recursive: true);
+        final List<FileSystemEntity> files = codeCacheDir.listSync(
+          recursive: true,
+        );
         for (final file in files) {
           if (file is File) {
             try {
@@ -369,7 +405,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       final docDir = await getApplicationDocumentsDirectory();
       final supportDir = await getApplicationSupportDirectory();
       final tempDir = await getTemporaryDirectory();
-      
+
       final detDirs = [
         Directory('${supportDir.path}/details_cache'),
         Directory('${tempDir.path}/details_cache'),
@@ -404,7 +440,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
           for (final file in files) {
             if (file is File) {
               final path = file.path;
-              
+
               bool isExcluded = false;
               for (final folder in excludedFolders) {
                 if (path.startsWith(folder)) {
@@ -413,17 +449,17 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                 }
               }
               if (isExcluded) continue;
-              
+
               final name = p.basename(path);
               if (name == 'app_settings.json') {
                 continue;
               }
-              
+
               final ext = p.extension(path).toLowerCase();
               if (ext == '.db' || ext == '.db-shm' || ext == '.db-wal') {
                 continue;
               }
-              
+
               try {
                 file.deleteSync();
               } catch (_) {}
@@ -437,11 +473,15 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
 
       if (tempDir.existsSync()) {
         try {
-          final List<FileSystemEntity> files = tempDir.listSync(recursive: true);
+          final List<FileSystemEntity> files = tempDir.listSync(
+            recursive: true,
+          );
           for (final file in files) {
             if (file is File) {
               final path = file.path;
-              if (path.contains('libCachedImageData') || path.contains('WebView') || path.contains('app_webview')) {
+              if (path.contains('libCachedImageData') ||
+                  path.contains('WebView') ||
+                  path.contains('app_webview')) {
                 continue;
               }
               try {
@@ -467,7 +507,10 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: 24.0,
+          vertical: 24.0,
+        ),
         content: SizedBox(
           width: MediaQuery.of(context).size.width * 0.85,
           child: const Row(
@@ -475,7 +518,10 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
               CircularProgressIndicator(),
               SizedBox(width: 20),
               Expanded(
-                child: Text('正在清理并重新扫描缓存...', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(
+                  '正在清理并重新扫描缓存...',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -526,8 +572,13 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
 
     if (mounted) {
       Navigator.pop(context); // Close dialog
-      final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-      ToastHelper.show(rootContext, '清理完成！已重新扫描更新剩余空间。', type: ToastType.success);
+      final rootContext =
+          UrlHandlerService.navigatorKey.currentContext ?? context;
+      ToastHelper.show(
+        rootContext,
+        '清理完成！已重新扫描更新剩余空间。',
+        type: ToastType.success,
+      );
 
       // Trigger reload of Home/LatestTab if alive
       try {
@@ -541,26 +592,29 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final int totalSize = _imagesSize + _detailsSize + _favoritesSize + _webviewSize + _otherSize;
-    
+    final int totalSize =
+        _imagesSize + _detailsSize + _favoritesSize + _webviewSize + _otherSize;
+
     // Proportional flex calculation for actual system storage
-    final double moelyPct = _systemTotalSpace > 0 ? (totalSize / _systemTotalSpace * 100) : 0.0;
-    
+    final double moelyPct = _systemTotalSpace > 0
+        ? (totalSize / _systemTotalSpace * 100)
+        : 0.0;
+
     int moelyFlex = 0;
     int freeFlex = 0;
     int otherFlex = 0;
-    
+
     if (_systemTotalSpace > 0) {
       final double moelyRatio = totalSize / _systemTotalSpace;
       final double freeRatio = _systemFreeSpace / _systemTotalSpace;
-      
+
       moelyFlex = (moelyRatio * 1000).round();
       freeFlex = (freeRatio * 1000).round();
-      
+
       if (totalSize > 0 && moelyFlex == 0) {
         moelyFlex = 1;
       }
-      
+
       otherFlex = 1000 - moelyFlex - freeFlex;
       if (otherFlex < 0) {
         otherFlex = 0;
@@ -571,7 +625,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       otherFlex = 58;
       freeFlex = 30;
     }
-    
+
     // Sum of selected items (for dynamic button display)
     int selectedSize = 0;
     if (_selected['images'] == true) selectedSize += _imagesSize;
@@ -580,37 +634,46 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
     if (_selected['webview'] == true) selectedSize += _webviewSize;
     if (_isOtherExpanded) {
       if (_selected['code_cache'] == true) selectedSize += _codeCacheSize;
-      if (_selected['temp_resources'] == true) selectedSize += _tempResourcesSize;
+      if (_selected['temp_resources'] == true)
+        selectedSize += _tempResourcesSize;
     } else {
       if (_selected['other'] == true) selectedSize += _otherSize;
     }
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+      backgroundColor: isDark
+          ? const Color(0xFF0F172A)
+          : const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: theme.colorScheme.onSurface),
+          icon: Icon(
+            Icons.arrow_back_rounded,
+            color: theme.colorScheme.onSurface,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh_rounded, color: theme.colorScheme.onSurface),
+            icon: Icon(
+              Icons.refresh_rounded,
+              color: theme.colorScheme.onSurface,
+            ),
             onPressed: () => _loadSizes(isInitial: false),
-          )
+          ),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _hasError
-              ? MoelyErrorWidget(
-                  message: '存储信息计算失败',
-                  icon: Icons.sd_card_alert_rounded,
-                  onRetry: () => _loadSizes(isInitial: true),
-                )
-              : SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+          ? MoelyErrorWidget(
+              message: '存储信息计算失败',
+              icon: Icons.sd_card_alert_rounded,
+              onRetry: () => _loadSizes(isInitial: true),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -630,21 +693,59 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                           ).value;
 
                           // Interpolate all sizes in real-time
-                          final currentImages = lerpDouble(_oldImagesVal, _targetImagesVal, t);
-                          final currentDetails = lerpDouble(_oldDetailsVal, _targetDetailsVal, t);
-                          final currentFavorites = lerpDouble(_oldFavoritesVal, _targetFavoritesVal, t);
-                          final currentWebview = lerpDouble(_oldWebviewVal, _targetWebviewVal, t);
-                          final currentOther = lerpDouble(_oldOtherVal, _targetOtherVal, t);
-                          final currentCodeCache = lerpDouble(_oldCodeCacheVal, _targetCodeCacheVal, t);
-                          final currentTempResources = lerpDouble(_oldTempResourcesVal, _targetTempResourcesVal, t);
+                          final currentImages = lerpDouble(
+                            _oldImagesVal,
+                            _targetImagesVal,
+                            t,
+                          );
+                          final currentDetails = lerpDouble(
+                            _oldDetailsVal,
+                            _targetDetailsVal,
+                            t,
+                          );
+                          final currentFavorites = lerpDouble(
+                            _oldFavoritesVal,
+                            _targetFavoritesVal,
+                            t,
+                          );
+                          final currentWebview = lerpDouble(
+                            _oldWebviewVal,
+                            _targetWebviewVal,
+                            t,
+                          );
+                          final currentOther = lerpDouble(
+                            _oldOtherVal,
+                            _targetOtherVal,
+                            t,
+                          );
+                          final currentCodeCache = lerpDouble(
+                            _oldCodeCacheVal,
+                            _targetCodeCacheVal,
+                            t,
+                          );
+                          final currentTempResources = lerpDouble(
+                            _oldTempResourcesVal,
+                            _targetTempResourcesVal,
+                            t,
+                          );
 
-                          final currentSelectedSize = (currentImages + currentDetails + currentFavorites + currentWebview + currentOther + currentCodeCache + currentTempResources).round();
+                          final currentSelectedSize =
+                              (currentImages +
+                                      currentDetails +
+                                      currentFavorites +
+                                      currentWebview +
+                                      currentOther +
+                                      currentCodeCache +
+                                      currentTempResources)
+                                  .round();
 
                           // Format dynamic text inside the pie chart center
                           String sizeValue = "0";
                           String sizeUnit = "B";
                           if (currentSelectedSize > 0) {
-                            final formatted = CacheHelper.formatSize(currentSelectedSize);
+                            final formatted = CacheHelper.formatSize(
+                              currentSelectedSize,
+                            );
                             final parts = formatted.split(" ");
                             if (parts.length >= 2) {
                               sizeValue = parts[0];
@@ -665,7 +766,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                                   otherVal: currentOther,
                                   codeCacheVal: currentCodeCache,
                                   tempResourcesVal: currentTempResources,
-                                  centerBgColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                                  centerBgColor: isDark
+                                      ? const Color(0xFF1E293B)
+                                      : const Color(0xFFE2E8F0),
                                 ),
                               ),
                               Column(
@@ -684,11 +787,12 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
-                                      color: theme.colorScheme.onSurface.withOpacity(0.5),
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha:0.5),
                                     ),
                                   ),
                                 ],
-                              )
+                              ),
                             ],
                           );
                         },
@@ -713,19 +817,19 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                       '萌哩已占用您设备 ${moelyPct < 0.1 ? "<0.1" : moelyPct.toStringAsFixed(1)}% 的存储空间。',
                       style: TextStyle(
                         fontSize: 12,
-                        color: theme.colorScheme.onSurface.withOpacity(0.5),
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.5),
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  
+
                   // Device Storage horizontal Progress Bar
                   Center(
                     child: Container(
                       height: 6,
                       width: 200,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withOpacity(0.08),
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.08),
                         borderRadius: BorderRadius.circular(3),
                       ),
                       child: ClipRRect(
@@ -749,9 +853,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                             if (freeFlex > 0)
                               Expanded(
                                 flex: freeFlex,
-                                child: Container(
-                                  color: Colors.transparent,
-                                ),
+                                child: Container(color: Colors.transparent),
                               ),
                           ],
                         ),
@@ -765,9 +867,17 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                     children: [
                       _buildLegendItem(theme, '萌哩', theme.colorScheme.primary),
                       const SizedBox(width: 16),
-                      _buildLegendItem(theme, '其他应用', theme.colorScheme.secondaryContainer),
+                      _buildLegendItem(
+                        theme,
+                        '其他应用',
+                        theme.colorScheme.secondaryContainer,
+                      ),
                       const SizedBox(width: 16),
-                      _buildLegendItem(theme, '系统与剩余', theme.colorScheme.onSurface.withOpacity(0.15)),
+                      _buildLegendItem(
+                        theme,
+                        '系统与剩余',
+                        theme.colorScheme.onSurface.withValues(alpha:0.15),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 24),
@@ -779,7 +889,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.02),
+                          color: Colors.black.withValues(alpha:0.02),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -857,8 +967,13 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                               ),
                             ],
                           ),
-                          secondChild: const SizedBox(width: double.infinity, height: 0),
-                          crossFadeState: _isOtherExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+                          secondChild: const SizedBox(
+                            width: double.infinity,
+                            height: 0,
+                          ),
+                          crossFadeState: _isOtherExpanded
+                              ? CrossFadeState.showFirst
+                              : CrossFadeState.showSecond,
                           duration: const Duration(milliseconds: 250),
                           sizeCurve: Curves.easeInOutCubic,
                         ),
@@ -891,16 +1006,13 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
 
                   // Explanatory text under Capsule Clearing Button
                   Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        '所有已缓存的图片文件及网页缓存数据，在您下一次浏览访问时均可从网络重新加载。',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.4,
-                          color: theme.colorScheme.onSurface.withOpacity(0.4),
-                        ),
+                    child: Text(
+                      '所有已缓存的图片文件及网页缓存数据，在您下一次浏览访问时均可从网络重新加载。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.4,
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.4),
                       ),
                     ),
                   ),
@@ -934,17 +1046,14 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
         Text(
           label,
           style: TextStyle(
             fontSize: 11,
-            color: theme.colorScheme.onSurface.withOpacity(0.6),
+            color: theme.colorScheme.onSurface.withValues(alpha:0.6),
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -967,7 +1076,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       onTap: () => _toggleCategory(key),
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
         child: Row(
           children: [
             // Circular Colored Checkbox Icon (Exactly like Telegram screenshot!)
@@ -978,7 +1087,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                 color: isChecked ? color : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isChecked ? color : theme.colorScheme.onSurface.withOpacity(0.2),
+                  color: isChecked
+                      ? color
+                      : theme.colorScheme.onSurface.withValues(alpha:0.2),
                   width: 2,
                 ),
               ),
@@ -987,14 +1098,17 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                   : null,
             ),
             const SizedBox(width: 16),
-            
+
             // Title & Percentage
             Expanded(
               child: Row(
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -1002,7 +1116,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface.withOpacity(0.4),
+                      color: theme.colorScheme.onSurface.withValues(alpha:0.4),
                     ),
                   ),
                 ],
@@ -1012,10 +1126,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
             // Size value
             Text(
               CacheHelper.formatSize(size),
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -1038,7 +1149,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       onTap: () => _toggleCategory('other'),
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
         child: Row(
           children: [
             // Circular Colored Checkbox Icon
@@ -1049,7 +1160,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                 color: isChecked ? color : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isChecked ? color : theme.colorScheme.onSurface.withOpacity(0.2),
+                  color: isChecked
+                      ? color
+                      : theme.colorScheme.onSurface.withValues(alpha:0.2),
                   width: 2,
                 ),
               ),
@@ -1058,14 +1171,17 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                   : null,
             ),
             const SizedBox(width: 16),
-            
+
             // Title & Percentage
             Expanded(
               child: Row(
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -1073,7 +1189,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface.withOpacity(0.4),
+                      color: theme.colorScheme.onSurface.withValues(alpha:0.4),
                     ),
                   ),
                 ],
@@ -1083,13 +1199,10 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
             // Size value
             Text(
               CacheHelper.formatSize(size),
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
             ),
             const SizedBox(width: 6),
-            
+
             // Expand Chevron Button (TG Style)
             GestureDetector(
               onTap: _toggleOtherExpanded,
@@ -1101,7 +1214,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                   child: Icon(
                     Icons.keyboard_arrow_down_rounded,
                     size: 20,
-                    color: theme.colorScheme.onSurface.withOpacity(0.6),
+                    color: theme.colorScheme.onSurface.withValues(alpha:0.6),
                   ),
                 ),
               ),
@@ -1128,8 +1241,10 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
     return InkWell(
       onTap: () => _toggleCategory(key),
       child: Container(
-        padding: const EdgeInsets.only(left: 56, right: 16, top: 10, bottom: 10),
-        color: isDark ? Colors.white.withOpacity(0.02) : Colors.black.withOpacity(0.015),
+        padding: const EdgeInsets.only(left: 56, right: 8, top: 10, bottom: 10),
+        color: isDark
+            ? Colors.white.withValues(alpha:0.02)
+            : Colors.black.withValues(alpha:0.015),
         child: Row(
           children: [
             // Smaller circular checkbox for sub-items
@@ -1140,7 +1255,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                 color: isChecked ? color : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isChecked ? color : theme.colorScheme.onSurface.withOpacity(0.2),
+                  color: isChecked
+                      ? color
+                      : theme.colorScheme.onSurface.withValues(alpha:0.2),
                   width: 1.5,
                 ),
               ),
@@ -1149,7 +1266,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                   : null,
             ),
             const SizedBox(width: 12),
-            
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1158,7 +1275,10 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -1166,7 +1286,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface.withOpacity(0.4),
+                          color: theme.colorScheme.onSurface.withValues(alpha:0.4),
                         ),
                       ),
                     ],
@@ -1176,7 +1296,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
                     subtitle,
                     style: TextStyle(
                       fontSize: 10,
-                      color: theme.colorScheme.onSurface.withOpacity(0.45),
+                      color: theme.colorScheme.onSurface.withValues(alpha:0.45),
                     ),
                   ),
                 ],
@@ -1188,7 +1308,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurface.withOpacity(0.85),
+                color: theme.colorScheme.onSurface.withValues(alpha:0.85),
               ),
             ),
           ],
@@ -1202,13 +1322,13 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 22),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha:0.02),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -1219,14 +1339,16 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
             children: [
               // 1. 缓存大小限制
               _buildCacheSizeLimitSection(theme, isDark),
-              
+
               // 中间分隔线
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Divider(
                   height: 1,
                   thickness: 1,
-                  color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFF1F5F9),
                   indent: 8,
                   endIndent: 8,
                 ),
@@ -1238,15 +1360,12 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
           ),
         ),
         const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            '当缓存超过设定限制或在此期间未曾访问时，对应的图片文件和图片信息将自动从此设备中删除，以节省磁盘空间。',
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.4,
-              color: theme.colorScheme.onSurface.withOpacity(0.45),
-            ),
+        Text(
+          '当缓存超过设定限制或在此期间未曾访问时，对应的图片文件和图片信息将自动从此设备中删除，以节省磁盘空间。',
+          style: TextStyle(
+            fontSize: 11,
+            height: 1.4,
+            color: theme.colorScheme.onSurface.withValues(alpha:0.45),
           ),
         ),
       ],
@@ -1261,7 +1380,9 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> with Tick
 
     String currentText = options[index];
     if (index == 0) {
-      final storageInfo = _systemFreeSpace > 0 ? _systemFreeSpace : 150 * 1024 * 1024 * 1024;
+      final storageInfo = _systemFreeSpace > 0
+          ? _systemFreeSpace
+          : 150 * 1024 * 1024 * 1024;
       final freeGB = storageInfo / (1024 * 1024 * 1024);
       final calcGB = (freeGB * 0.05).floor().clamp(1, 15);
       currentText = '自动 (约 $calcGB GB)';
@@ -1398,9 +1519,14 @@ class _DiscreteSegmentSliderState extends State<_DiscreteSegmentSlider> {
   Widget build(BuildContext context) {
     final primaryColor = widget.theme.colorScheme.primary;
     final int maxIndex = widget.options.length - 1;
-    final targetVal = widget.selectedIndex.toDouble().clamp(0.0, maxIndex.toDouble());
+    final targetVal = widget.selectedIndex.toDouble().clamp(
+      0.0,
+      maxIndex.toDouble(),
+    );
     final displayVal = _dragValue ?? targetVal;
-    final activeIndex = _dragValue != null ? _dragValue!.round() : widget.selectedIndex;
+    final activeIndex = _dragValue != null
+        ? _dragValue!.round()
+        : widget.selectedIndex;
 
     return Column(
       children: [
@@ -1425,14 +1551,18 @@ class _DiscreteSegmentSliderState extends State<_DiscreteSegmentSlider> {
                   } else if (isPassed) {
                     labelColor = primaryColor.withValues(alpha: 0.85);
                   } else {
-                    labelColor = widget.theme.colorScheme.onSurface.withValues(alpha: 0.45);
+                    labelColor = widget.theme.colorScheme.onSurface.withValues(
+                      alpha: 0.45,
+                    );
                   }
 
                   Widget textWidget = AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 150),
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
                       color: labelColor,
                       fontFamily: AppSettings.instance.currentFontFamily,
                       fontFamilyFallback: const ['sans-serif'],
@@ -1518,7 +1648,9 @@ class _DiscreteSegmentSliderState extends State<_DiscreteSegmentSlider> {
           ),
           child: TweenAnimationBuilder<double>(
             tween: Tween<double>(end: displayVal),
-            duration: _dragValue != null ? Duration.zero : const Duration(milliseconds: 200),
+            duration: _dragValue != null
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
             builder: (context, animVal, child) {
               return Slider(
@@ -1586,9 +1718,15 @@ class CustomMarginTrackShape extends RoundedRectSliderTrackShape {
     final double trackHeight = sliderTheme.trackHeight ?? 3.0;
     final double trackWidth = parentBox.size.width;
     final double trackLeft = offset.dx + margin;
-    final double trackTop = offset.dy + (parentBox.size.height - trackHeight) / 2;
+    final double trackTop =
+        offset.dy + (parentBox.size.height - trackHeight) / 2;
 
-    return Rect.fromLTWH(trackLeft, trackTop, math.max(0.0, trackWidth - (margin * 2)), trackHeight);
+    return Rect.fromLTWH(
+      trackLeft,
+      trackTop,
+      math.max(0.0, trackWidth - (margin * 2)),
+      trackHeight,
+    );
   }
 
   @override
@@ -1656,8 +1794,8 @@ class CustomMarginTrackShape extends RoundedRectSliderTrackShape {
           ..color = isActive
               ? primaryColor
               : (isDark
-                  ? const Color(0xFF64748B).withValues(alpha: 0.6)
-                  : Colors.black.withValues(alpha: 0.2));
+                    ? const Color(0xFF64748B).withValues(alpha: 0.6)
+                    : Colors.black.withValues(alpha: 0.2));
 
         canvas.drawCircle(Offset(dotX, dotY), dotRadius, dotPaint);
       }
@@ -1691,7 +1829,14 @@ class DonutChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double total = imagesVal + detailsVal + favoritesVal + webviewVal + otherVal + codeCacheVal + tempResourcesVal;
+    final double total =
+        imagesVal +
+        detailsVal +
+        favoritesVal +
+        webviewVal +
+        otherVal +
+        codeCacheVal +
+        tempResourcesVal;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width / 2, size.height / 2);
     final rect = Rect.fromCircle(center: center, radius: radius - 15);
@@ -1708,7 +1853,7 @@ class DonutChartPainter extends CustomPainter {
     canvas.drawCircle(center, radius - 30, bgCirclePaint);
 
     if (total == 0) {
-      paint.color = Colors.grey.withOpacity(0.15);
+      paint.color = Colors.grey.withValues(alpha:0.15);
       canvas.drawArc(rect, 0, 2 * math.pi, false, paint);
       return;
     }
@@ -1716,11 +1861,19 @@ class DonutChartPainter extends CustomPainter {
     final segments = [
       _Segment('images', imagesVal, const Color(0xFF4CD0E1)),
       _Segment('details', detailsVal, const Color(0xFFAB47BC)),
-      _Segment('favorites', favoritesVal, const Color(0xFFE53935)), // Vibrant Red
-      _Segment('webview', webviewVal, const Color(0xFF4CAF50)),   // Vibrant Green
-      _Segment('other', otherVal, const Color(0xFFFFCA28)),      // Amber
+      _Segment(
+        'favorites',
+        favoritesVal,
+        const Color(0xFFE53935),
+      ), // Vibrant Red
+      _Segment('webview', webviewVal, const Color(0xFF4CAF50)), // Vibrant Green
+      _Segment('other', otherVal, const Color(0xFFFFCA28)), // Amber
       _Segment('code_cache', codeCacheVal, const Color(0xFFEC407A)), // Pink
-      _Segment('temp_resources', tempResourcesVal, const Color(0xFFFF9800)), // Deep Amber / Orange
+      _Segment(
+        'temp_resources',
+        tempResourcesVal,
+        const Color(0xFFFF9800),
+      ), // Deep Amber / Orange
     ];
 
     double currentAngle = -math.pi / 2;
@@ -1731,16 +1884,16 @@ class DonutChartPainter extends CustomPainter {
       final double sweepAngle = (seg.value / total) * 2 * math.pi;
 
       paint.color = seg.color;
-      
+
       // Subtract a very tiny angle to leave a clean space between segments (exactly like Telegram!)
       final double gap = 0.04;
       final start = currentAngle + gap / 2;
       final sweep = sweepAngle - gap;
-      
+
       if (sweep > 0) {
         canvas.drawArc(rect, start, sweep, false, paint);
       }
-      
+
       currentAngle += sweepAngle;
     }
 
@@ -1754,7 +1907,8 @@ class DonutChartPainter extends CustomPainter {
       // Only draw percentage labels inside segments that are large enough to fit them (>= 5%)
       if (percentage >= 5) {
         final double middleAngle = currentAngle + sweepAngle / 2;
-        final double textRadius = radius - 15; // exactly in the center of the ring's stroke
+        final double textRadius =
+            radius - 15; // exactly in the center of the ring's stroke
         final double labelX = center.dx + textRadius * math.cos(middleAngle);
         final double labelY = center.dy + textRadius * math.sin(middleAngle);
 
@@ -1770,11 +1924,14 @@ class DonutChartPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         );
         textPainter.layout();
-        
+
         // Center the text inside the segment
         textPainter.paint(
           canvas,
-          Offset(labelX - textPainter.width / 2, labelY - textPainter.height / 2),
+          Offset(
+            labelX - textPainter.width / 2,
+            labelY - textPainter.height / 2,
+          ),
         );
       }
 
@@ -1793,7 +1950,6 @@ class _Segment {
   _Segment(this.key, this.value, this.color);
 }
 
-
 // ==========================================
 // 2. 下载管理器内页 (支持任务状态、暂停、继续、删除与物理删除)
 // ==========================================
@@ -1801,7 +1957,8 @@ class DownloadManagementScreen extends StatefulWidget {
   const DownloadManagementScreen({super.key});
 
   @override
-  State<DownloadManagementScreen> createState() => _DownloadManagementScreenState();
+  State<DownloadManagementScreen> createState() =>
+      _DownloadManagementScreenState();
 }
 
 class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
@@ -1824,8 +1981,10 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
   void _sortRecords(List<Map<String, dynamic>> records) {
     try {
       records.sort((a, b) {
-        final DateTime timeA = DateTime.tryParse(a['downloadTime'] ?? '') ?? DateTime.now();
-        final DateTime timeB = DateTime.tryParse(b['downloadTime'] ?? '') ?? DateTime.now();
+        final DateTime timeA =
+            DateTime.tryParse(a['downloadTime'] ?? '') ?? DateTime.now();
+        final DateTime timeB =
+            DateTime.tryParse(b['downloadTime'] ?? '') ?? DateTime.now();
         if (_sortByNewest) {
           return timeB.compareTo(timeA); // Descending (Newest to Oldest)
         } else {
@@ -1864,16 +2023,22 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
   }
 
   void _resumeTask(DownloadTask task) {
-    DownloadHelper.resumeTask(task, onDone: () {
-      if (mounted) {
-        setState(() {});
-        _scanDownloadedFiles();
-      }
-    });
+    DownloadHelper.resumeTask(
+      task,
+      onDone: () {
+        if (mounted) {
+          setState(() {});
+          _scanDownloadedFiles();
+        }
+      },
+    );
     setState(() {});
   }
 
-  void _confirmDelete({Map<String, dynamic>? record, DownloadTask? activeTask}) {
+  void _confirmDelete({
+    Map<String, dynamic>? record,
+    DownloadTask? activeTask,
+  }) {
     bool deleteLocal = false;
     final String? path = record?['path'];
     final file = path != null ? File(path) : null;
@@ -1888,8 +2053,13 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
           builder: (context, setDialogState) {
             return AlertDialog(
               backgroundColor: theme.colorScheme.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 24.0,
+              ),
               title: const Row(
                 children: [
                   Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent),
@@ -1910,7 +2080,7 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface.withOpacity(0.6),
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.6),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -1923,10 +2093,16 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                           });
                         },
                         activeColor: theme.colorScheme.primary,
-                        title: const Text('同时删除本地文件', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                        title: const Text(
+                          '同时删除本地文件',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         controlAffinity: ListTileControlAffinity.leading,
                         contentPadding: EdgeInsets.zero,
-                       ),
+                      ),
                   ],
                 ),
               ),
@@ -1961,8 +2137,14 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                       }
                     }
 
-                    final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-                    ToastHelper.show(rootContext, '已成功删除下载项', type: ToastType.success);
+                    final rootContext =
+                        UrlHandlerService.navigatorKey.currentContext ??
+                        context;
+                    ToastHelper.show(
+                      rootContext,
+                      '已成功删除下载项',
+                      type: ToastType.success,
+                    );
 
                     _scanDownloadedFiles();
                   },
@@ -1982,20 +2164,28 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
     final activeTasks = DownloadHelper.activeTasks;
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
-        title: const Text('下载管理器', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: const Text(
+          '下载管理器',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
         centerTitle: true,
         actions: [
           IconButton(
-            icon: Icon(_sortByNewest ? Icons.trending_down_rounded : Icons.trending_up_rounded),
+            icon: Icon(
+              _sortByNewest
+                  ? Icons.trending_down_rounded
+                  : Icons.trending_up_rounded,
+            ),
             tooltip: _sortByNewest ? '当前排序：由新到旧' : '当前排序：由旧到新',
             onPressed: () {
               setState(() {
                 _sortByNewest = !_sortByNewest;
                 _sortRecords(_downloadedFiles);
               });
-              final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
+              final rootContext =
+                  UrlHandlerService.navigatorKey.currentContext ?? context;
               ToastHelper.show(
                 rootContext,
                 _sortByNewest ? '排序已切换：由新到旧' : '排序已切换：由旧到新',
@@ -2006,7 +2196,7 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _scanDownloadedFiles,
-          )
+          ),
         ],
       ),
       body: _isLoading
@@ -2016,7 +2206,7 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                 // 1. Active Tasks Section
                 if (activeTasks.isNotEmpty) ...[
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
                     sliver: SliverToBoxAdapter(
                       child: Text(
                         '正在下载中的任务 (${activeTasks.length})',
@@ -2028,115 +2218,133 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                     ),
                   ),
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final task = activeTasks[index];
-                          // Bind state changed listener to trigger setState
-                          task.onStateChanged = () {
-                            if (mounted) setState(() {});
-                          };
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final task = activeTasks[index];
+                        // Bind state changed listener to trigger setState
+                        task.onStateChanged = () {
+                          if (mounted) setState(() {});
+                        };
 
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(8),
-                                        decoration: BoxDecoration(
-                                          color: theme.colorScheme.primary.withOpacity(0.1),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(
-                                          task.status == 'running'
-                                              ? Icons.cloud_download_rounded
-                                              : Icons.pause_circle_filled_rounded,
-                                          color: theme.colorScheme.primary,
-                                          size: 20,
-                                        ),
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.primary
+                                            .withValues(alpha:0.1),
+                                        shape: BoxShape.circle,
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              task.filename,
-                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              task.status == 'running' ? '正在连接并下载中...' : '已暂停',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: theme.colorScheme.onSurface.withOpacity(0.5),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      // Action controllers
-                                      if (task.status == 'running')
-                                        IconButton(
-                                          icon: const Icon(Icons.pause_rounded, color: Colors.blueAccent),
-                                          onPressed: () => _pauseTask(task),
-                                        )
-                                      else
-                                        IconButton(
-                                          icon: const Icon(Icons.play_arrow_rounded, color: Colors.green),
-                                          onPressed: () => _resumeTask(task),
-                                        ),
-                                      IconButton(
-                                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                                        onPressed: () => _confirmDelete(activeTask: task),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  // Live progress bar
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: LinearProgressIndicator(
-                                      value: task.progress,
-                                      minHeight: 5,
-                                      backgroundColor: theme.colorScheme.onSurface.withOpacity(0.08),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Text(
-                                      '${(task.progress * 100).toStringAsFixed(1)}%',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
+                                      child: Icon(
+                                        task.status == 'running'
+                                            ? Icons.cloud_download_rounded
+                                            : Icons.pause_circle_filled_rounded,
                                         color: theme.colorScheme.primary,
+                                        size: 20,
                                       ),
                                     ),
-                                  )
-                                ],
-                              ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            task.filename,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            task.status == 'running'
+                                                ? '正在连接并下载中...'
+                                                : '已暂停',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: theme.colorScheme.onSurface
+                                                  .withValues(alpha:0.5),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    // Action controllers
+                                    if (task.status == 'running')
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.pause_rounded,
+                                          color: Colors.blueAccent,
+                                        ),
+                                        onPressed: () => _pauseTask(task),
+                                      )
+                                    else
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: Colors.green,
+                                        ),
+                                        onPressed: () => _resumeTask(task),
+                                      ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Colors.redAccent,
+                                      ),
+                                      onPressed: () =>
+                                          _confirmDelete(activeTask: task),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                // Live progress bar
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: LinearProgressIndicator(
+                                    value: task.progress,
+                                    minHeight: 5,
+                                    backgroundColor: theme.colorScheme.onSurface
+                                        .withValues(alpha:0.08),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    '${(task.progress * 100).toStringAsFixed(1)}%',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                        childCount: activeTasks.length,
-                      ),
+                          ),
+                        );
+                      }, childCount: activeTasks.length),
                     ),
                   ),
                 ],
 
                 // 2. Downloaded Files List
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
                   sliver: SliverToBoxAdapter(
                     child: Text(
                       '已下载的插画大图 (${_downloadedFiles.length})',
@@ -2155,156 +2363,207 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.download_done_rounded, size: 48, color: Colors.grey),
+                              Icon(
+                                Icons.download_done_rounded,
+                                size: 48,
+                                color: Colors.grey,
+                              ),
                               SizedBox(height: 12),
-                              Text('暂无下载完成的插画大图', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                              Text(
+                                '暂无下载完成的插画大图',
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 13,
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       )
                     : SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 40),
                         sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final record = _downloadedFiles[index];
-                              final String path = record['path'] ?? '';
-                              final String filename = record['filename'] ?? '';
-                              final int size = record['size'] ?? 0;
-                              final String downloadTimeStr = record['downloadTime'] ?? '';
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final record = _downloadedFiles[index];
+                            final String path = record['path'] ?? '';
+                            final String filename = record['filename'] ?? '';
+                            final int size = record['size'] ?? 0;
+                            final String downloadTimeStr =
+                                record['downloadTime'] ?? '';
 
-                              final file = File(path);
-                              final fileExists = file.existsSync();
-                              final sizeString = fileExists
-                                  ? CacheHelper.formatSize(size)
-                                  : '文件已删除';
-                                  
-                              DateTime? downloadTime;
-                              try {
-                                if (downloadTimeStr.isNotEmpty) {
-                                  downloadTime = DateTime.parse(downloadTimeStr);
-                                }
-                              } catch (_) {}
+                            final file = File(path);
+                            final fileExists = file.existsSync();
+                            final sizeString = fileExists
+                                ? CacheHelper.formatSize(size)
+                                : '文件已删除';
 
-                              final dateText = downloadTime != null
-                                  ? '${downloadTime.year}-${downloadTime.month.toString().padLeft(2, '0')}-${downloadTime.day.toString().padLeft(2, '0')} ${downloadTime.hour.toString().padLeft(2, '0')}:${downloadTime.minute.toString().padLeft(2, '0')}'
-                                  : '';
+                            DateTime? downloadTime;
+                            try {
+                              if (downloadTimeStr.isNotEmpty) {
+                                downloadTime = DateTime.parse(downloadTimeStr);
+                              }
+                            } catch (_) {}
 
-                              return Card(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(18),
-                                  onTap: fileExists
-                                      ? () async {
-                                          bool opened = false;
-                                          try {
-                                            final result = await OpenFilex.open(file.path);
-                                            opened = result.type == ResultType.done;
-                                          } catch (e) {
-                                            debugPrint('open_filex failed: $e');
-                                          }
+                            final dateText = downloadTime != null
+                                ? '${downloadTime.year}-${downloadTime.month.toString().padLeft(2, '0')}-${downloadTime.day.toString().padLeft(2, '0')} ${downloadTime.hour.toString().padLeft(2, '0')}:${downloadTime.minute.toString().padLeft(2, '0')}'
+                                : '';
 
-                                          if (!opened && context.mounted) {
-                                            final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-                                            ToastHelper.show(
-                                              rootContext,
-                                              '系统限制无法打开，已复制路径',
-                                              type: ToastType.warning,
-                                              actionLabel: '复制',
-                                              onActionTap: () {
-                                                Clipboard.setData(ClipboardData(text: file.path));
-                                              },
-                                            );
-                                          }
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: fileExists
+                                    ? () async {
+                                        bool opened = false;
+                                        try {
+                                          final result = await OpenFilex.open(
+                                            file.path,
+                                          );
+                                          opened =
+                                              result.type == ResultType.done;
+                                        } catch (e) {
+                                          debugPrint('open_filex failed: $e');
                                         }
-                                      : () {
-                                          final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
+
+                                        if (!opened && context.mounted) {
+                                          final rootContext =
+                                              UrlHandlerService
+                                                  .navigatorKey
+                                                  .currentContext ??
+                                              context;
                                           ToastHelper.show(
                                             rootContext,
-                                            '本地文件已被删除，无法查看文件',
-                                            type: ToastType.error,
+                                            '系统限制无法打开，已复制路径',
+                                            type: ToastType.warning,
+                                            actionLabel: '复制',
+                                            onActionTap: () {
+                                              Clipboard.setData(
+                                                ClipboardData(text: file.path),
+                                              );
+                                            },
                                           );
-                                        },
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Row(
-                                      children: [
-                                        // Beautiful local preview image thumbnail (UX detail!)
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(12),
-                                          child: Container(
-                                            width: 54,
-                                            height: 54,
-                                            color: theme.colorScheme.surfaceVariant,
-                                            child: fileExists
-                                                ? Image.file(
-                                                    file,
-                                                    fit: BoxFit.cover,
-                                                    errorBuilder: (context, error, stackTrace) =>
-                                                        const Icon(Icons.broken_image_rounded, size: 24),
-                                                  )
-                                                : const Icon(
-                                                    Icons.image_not_supported_rounded,
-                                                    size: 24,
-                                                    color: Colors.grey,
-                                                  ),
-                                          ),
+                                        }
+                                      }
+                                    : () {
+                                        final rootContext =
+                                            UrlHandlerService
+                                                .navigatorKey
+                                                .currentContext ??
+                                            context;
+                                        ToastHelper.show(
+                                          rootContext,
+                                          '本地文件已被删除，无法查看文件',
+                                          type: ToastType.error,
+                                        );
+                                      },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      // Beautiful local preview image thumbnail (UX detail!)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                          width: 54,
+                                          height: 54,
+                                          color:
+                                              theme.colorScheme.surfaceContainerHighest,
+                                          child: fileExists
+                                              ? Image.file(
+                                                  file,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder:
+                                                      (
+                                                        context,
+                                                        error,
+                                                        stackTrace,
+                                                      ) => const Icon(
+                                                        Icons
+                                                            .broken_image_rounded,
+                                                        size: 24,
+                                                      ),
+                                                )
+                                              : const Icon(
+                                                  Icons
+                                                      .image_not_supported_rounded,
+                                                  size: 24,
+                                                  color: Colors.grey,
+                                                ),
                                         ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                filename,
-                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              filename,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13,
                                               ),
-                                              const SizedBox(height: 4),
-                                              Row(
-                                                children: [
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  sizeString,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: fileExists
+                                                        ? theme
+                                                              .colorScheme
+                                                              .onSurface
+                                                              .withValues(alpha:0.6)
+                                                        : Colors.redAccent
+                                                              .withValues(alpha:0.8),
+                                                  ),
+                                                ),
+                                                if (dateText.isNotEmpty) ...[
+                                                  const SizedBox(width: 12),
                                                   Text(
-                                                    sizeString,
+                                                    dateText,
                                                     style: TextStyle(
                                                       fontSize: 11,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: fileExists
-                                                          ? theme.colorScheme.onSurface.withOpacity(0.6)
-                                                          : Colors.redAccent.withOpacity(0.8),
+                                                      color: theme
+                                                          .colorScheme
+                                                          .onSurface
+                                                          .withValues(alpha:0.4),
                                                     ),
                                                   ),
-                                                  if (dateText.isNotEmpty) ...[
-                                                    const SizedBox(width: 12),
-                                                    Text(
-                                                      dateText,
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        color: theme.colorScheme.onSurface.withOpacity(0.4),
-                                                      ),
-                                                    ),
-                                                  ],
                                                 ],
-                                              ),
-                                            ],
-                                          ),
+                                              ],
+                                            ),
+                                          ],
                                         ),
-                                        // Delete button
-                                        IconButton(
-                                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                                          onPressed: () => _confirmDelete(record: record),
+                                      ),
+                                      // Delete button
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          color: Colors.redAccent,
                                         ),
-                                      ],
-                                    ),
+                                        onPressed: () =>
+                                            _confirmDelete(record: record),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              );
-                            },
-                            childCount: _downloadedFiles.length,
-                          ),
+                              ),
+                            );
+                          }, childCount: _downloadedFiles.length),
                         ),
-                      )
+                      ),
               ],
             ),
     );

@@ -54,7 +54,8 @@ class LogService {
       if (await file.exists()) {
         final bytes = await file.length();
         if (bytes < 1024) return '$bytes B';
-        if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(2)} KB';
+        if (bytes < 1024 * 1024)
+          return '${(bytes / 1024).toStringAsFixed(2)} KB';
         return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
       }
     } catch (_) {}
@@ -76,7 +77,9 @@ class LogService {
     try {
       final file = await _file;
       if (await file.exists()) {
-        await Share.shareXFiles([XFile(file.path)], text: '萌哩 App 调试日志');
+        await SharePlus.instance.share(
+          ShareParams(files: [XFile(file.path)], text: '萌哩 App 调试日志'),
+        );
       } else {
         debugPrint('Log file does not exist');
       }

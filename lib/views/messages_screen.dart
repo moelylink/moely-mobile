@@ -194,7 +194,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+              child: Text('取消', style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
             ),
             FilledButton(
               onPressed: () async {
@@ -294,7 +294,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   : _chats.isEmpty
                       ? _buildEmptyState(theme)
                   : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                       itemCount: _chats.length,
                       itemBuilder: (context, index) {
                         final chat = _chats[index];
@@ -328,7 +328,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                               ),
                             ),
                             trailing: unread > 0
@@ -360,7 +360,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           Icon(
             Icons.forum_rounded,
             size: 80,
-            color: theme.colorScheme.onSurface.withOpacity(0.2),
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
           ),
           const SizedBox(height: 16),
           const Text(
@@ -375,7 +375,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: theme.colorScheme.onSurface.withOpacity(0.5),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -392,7 +392,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           Icon(
             Icons.chat_bubble_outline_rounded,
             size: 80,
-            color: theme.colorScheme.onSurface.withOpacity(0.2),
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
           ),
           const SizedBox(height: 16),
           const Text(
@@ -404,7 +404,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
             '点击右上角，向小伙伴们发送你的第一条私信吧！',
             style: TextStyle(
               fontSize: 12,
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
             ),
           ),
         ],
@@ -580,7 +580,7 @@ class _ChatRoomPageState extends State<_ChatRoomPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
                     itemCount: _messages.length,
                     itemBuilder: (context, index) {
                       final msg = _messages[index];
@@ -594,9 +594,9 @@ class _ChatRoomPageState extends State<_ChatRoomPage> {
                           margin: const EdgeInsets.only(bottom: 16),
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer.withOpacity(0.3),
+                            color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: theme.colorScheme.primaryContainer.withOpacity(0.5)),
+                            border: Border.all(color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5)),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,7 +631,7 @@ class _ChatRoomPageState extends State<_ChatRoomPage> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.02),
+                                color: Colors.black.withValues(alpha: 0.02),
                                 blurRadius: 4,
                                 offset: const Offset(0, 2),
                               ),
@@ -660,7 +660,7 @@ class _ChatRoomPageState extends State<_ChatRoomPage> {
                   color: theme.colorScheme.surface,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
+                      color: Colors.black.withValues(alpha: 0.04),
                       blurRadius: 10,
                       offset: const Offset(0, -3),
                     ),
@@ -675,7 +675,7 @@ class _ChatRoomPageState extends State<_ChatRoomPage> {
                         keyboardType: TextInputType.multiline,
                         decoration: InputDecoration(
                           hintText: '发送私信...',
-                          hintStyle: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                          hintStyle: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
                           border: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         ),

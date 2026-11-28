@@ -23,23 +23,27 @@ class WidgetImageViewerScreen extends StatelessWidget {
       if (_isLocal) {
         final file = File(imageUrl);
         if (await file.exists()) {
-          await Share.shareXFiles([XFile(imageUrl)], text: '来自萌哩桌面小组件的分享');
+          await SharePlus.instance.share(
+            ShareParams(files: [XFile(imageUrl)], text: '来自萌哩桌面小组件的分享'),
+          );
         } else {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('文件不存在，无法分享')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('文件不存在，无法分享')));
           }
         }
       } else {
         // Share link
-        await Share.share(imageUrl, subject: '分享图片');
+        await SharePlus.instance.share(
+          ShareParams(text: imageUrl, subject: '分享图片'),
+        );
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('分享失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('分享失败: $e')));
       }
     }
   }
@@ -60,11 +64,12 @@ class WidgetImageViewerScreen extends StatelessWidget {
                     ? Image.file(
                         File(imageUrl),
                         fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) => const Icon(
-                          Icons.broken_image_rounded,
-                          color: Colors.white24,
-                          size: 64,
-                        ),
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(
+                              Icons.broken_image_rounded,
+                              color: Colors.white24,
+                              size: 64,
+                            ),
                       )
                     : CachedNetworkImage(
                         cacheManager: AppImageCacheManager(),
@@ -72,7 +77,9 @@ class WidgetImageViewerScreen extends StatelessWidget {
                         httpHeaders: UserAgentService.headers,
                         fit: BoxFit.contain,
                         placeholder: (context, url) => const Center(
-                          child: CircularProgressIndicator(color: Colors.white70),
+                          child: CircularProgressIndicator(
+                            color: Colors.white70,
+                          ),
                         ),
                         errorWidget: (context, url, error) => const Icon(
                           Icons.broken_image_rounded,
@@ -98,7 +105,7 @@ class WidgetImageViewerScreen extends StatelessWidget {
                   icon: Icons.arrow_back_rounded,
                   onTap: () => Navigator.pop(context),
                 ),
-                
+
                 // Actions
                 Row(
                   children: [
@@ -109,7 +116,7 @@ class WidgetImageViewerScreen extends StatelessWidget {
                       onTap: () => _shareImage(context),
                     ),
                     const SizedBox(width: 12),
-                    
+
                     // Widget settings shortcut
                     if (widgetId != null)
                       _buildCircularButton(
@@ -146,9 +153,12 @@ class WidgetImageViewerScreen extends StatelessWidget {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.5),
+        color: Colors.black.withValues(alpha: 0.5),
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.white.withOpacity(0.15), width: 0.8),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.15),
+          width: 0.8,
+        ),
       ),
       child: ClipOval(
         child: Material(
@@ -157,11 +167,7 @@ class WidgetImageViewerScreen extends StatelessWidget {
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.all(12.0),
-              child: Icon(
-                icon,
-                color: Colors.white,
-                size: 22,
-              ),
+              child: Icon(icon, color: Colors.white, size: 22),
             ),
           ),
         ),

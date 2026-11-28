@@ -24,14 +24,14 @@ class UpdateService {
     try {
       final packageInfo = await PackageInfo.fromPlatform();
       final localVersion = packageInfo.version;
-      
+
       // Fetch latest version from URL
       final dio = Dio();
       final response = await dio.get(
         'https://mobile.moely.link/app/version.txt',
         options: Options(responseType: ResponseType.plain),
       );
-      
+
       if (response.statusCode == 200) {
         final remoteVersion = response.data.toString().trim();
         if (_isNewVersion(localVersion, remoteVersion)) {
@@ -75,10 +75,16 @@ class UpdateService {
     final localParts = localBase.split('.');
     final remoteParts = remoteBase.split('.');
 
-    final length = localParts.length > remoteParts.length ? localParts.length : remoteParts.length;
+    final length = localParts.length > remoteParts.length
+        ? localParts.length
+        : remoteParts.length;
     for (int i = 0; i < length; i++) {
-      final localVal = i < localParts.length ? (int.tryParse(localParts[i]) ?? 0) : 0;
-      final remoteVal = i < remoteParts.length ? (int.tryParse(remoteParts[i]) ?? 0) : 0;
+      final localVal = i < localParts.length
+          ? (int.tryParse(localParts[i]) ?? 0)
+          : 0;
+      final remoteVal = i < remoteParts.length
+          ? (int.tryParse(remoteParts[i]) ?? 0)
+          : 0;
       if (remoteVal > localVal) return true;
       if (remoteVal < localVal) return false;
     }
@@ -105,13 +111,16 @@ class UpdateService {
       builder: (BuildContext context) {
         final theme = Theme.of(context);
         final isDark = theme.brightness == Brightness.dark;
-        
+
         return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),
           ),
           backgroundColor: theme.colorScheme.surface,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24.0,
+            vertical: 24.0,
+          ),
           child: Container(
             width: MediaQuery.of(context).size.width * 0.85,
             padding: const EdgeInsets.all(24),
@@ -123,7 +132,9 @@ class UpdateService {
                 colors: isDark
                     ? [
                         theme.colorScheme.surface,
-                        theme.colorScheme.surface.withBlue(theme.colorScheme.surface.blue + 10),
+                        theme.colorScheme.surface.withBlue(
+                          (theme.colorScheme.surface.b * 255).round() + 10,
+                        ),
                       ]
                     : [
                         theme.colorScheme.surface,
@@ -140,7 +151,7 @@ class UpdateService {
                   child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.1),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -151,7 +162,7 @@ class UpdateService {
                   ),
                 ),
                 const SizedBox(height: 20),
-                
+
                 // Title
                 Text(
                   '发现新版本！',
@@ -162,29 +173,29 @@ class UpdateService {
                   ),
                 ),
                 const SizedBox(height: 8),
-                
+
                 // Version Info
                 Text(
                   '最新版本: v$remoteVersion',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface.withOpacity(0.6),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 16),
-                
+
                 // Update note / description
                 Text(
                   '新版本已准备就绪。点击更新将会在后台下载并自动安装，不影响您的正常使用。',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     height: 1.5,
-                    color: theme.colorScheme.onSurface.withOpacity(0.8),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
                   ),
                 ),
                 const SizedBox(height: 24),
-                
+
                 // Action Buttons
                 Row(
                   children: [
@@ -200,7 +211,9 @@ class UpdateService {
                         child: Text(
                           '以后再说',
                           style: TextStyle(
-                            color: theme.colorScheme.onSurface.withOpacity(0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -224,9 +237,7 @@ class UpdateService {
                         ),
                         child: const Text(
                           '立即更新',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ),
@@ -259,7 +270,11 @@ class UpdateService {
           final result = await Permission.requestInstallPackages.request();
           if (!result.isGranted) {
             _isDownloading = false;
-            ToastHelper.show(context, '未获得应用安装权限，无法自动安装', type: ToastType.error);
+            ToastHelper.show(
+              context,
+              '未获得应用安装权限，无法自动安装',
+              type: ToastType.error,
+            );
             return;
           }
         }
@@ -267,7 +282,7 @@ class UpdateService {
 
       final directory = await getTemporaryDirectory();
       final savePath = '${directory.path}/moely_release.apk';
-      
+
       // Show starting notification
       NotificationHelper.showDownloadNotification(
         filename: 'moely_release.apk',
@@ -297,19 +312,23 @@ class UpdateService {
         filePath: savePath,
         isCompleted: true,
       );
-      
+
       // Auto install
       final installResult = await OpenFilex.open(savePath);
       if (installResult.type != ResultType.done) {
         final errContext = UrlHandlerService.navigatorKey.currentContext;
         if (errContext != null) {
-          ToastHelper.show(errContext, '打开安装包失败: ${installResult.message}', type: ToastType.error);
+          ToastHelper.show(
+            errContext,
+            '打开安装包失败: ${installResult.message}',
+            type: ToastType.error,
+          );
         }
       }
     } catch (e) {
       _isDownloading = false;
       debugPrint('Download update failed: $e');
-      
+
       // Show failure notification
       NotificationHelper.showDownloadNotification(
         filename: 'moely_release.apk',

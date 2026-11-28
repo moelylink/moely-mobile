@@ -206,8 +206,8 @@ class AppSettings extends ChangeNotifier {
       final file = File('${newDir.path}/app_settings.json');
       final data = {
         'themeMode': _themeMode.index,
-        'themeColor': _themeColor.value,
-        'customColor': _customColor.value,
+        'themeColor': _themeColor.toARGB32(),
+        'customColor': _customColor.toARGB32(),
         'fontMode': _fontMode.index,
         'customFontPath': _customFontPath,
         'customFontName': _customFontName,

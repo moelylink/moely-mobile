@@ -86,7 +86,7 @@ class _MoelyWaterfallViewState extends State<MoelyWaterfallView> {
     final totalCount = widget.itemCount ?? widget.images.length;
 
     final effectiveBottomOffset = widget.bottomOffset ?? (widget.isRootTab ? 104.0 : 24.0);
-    final effectivePadding = widget.padding ?? EdgeInsets.fromLTRB(16, 0, 16, widget.isRootTab ? 160.0 : 90.0);
+    final effectivePadding = widget.padding ?? EdgeInsets.fromLTRB(8, 0, 8, widget.isRootTab ? 160.0 : 90.0);
 
     if (widget.isLoading && totalCount == 0) {
       return Center(

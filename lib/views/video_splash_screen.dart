@@ -188,7 +188,7 @@ class _VideoSplashScreenState extends State<VideoSplashScreen> with SingleTicker
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                   child: Material(
-                    color: Colors.black.withOpacity(0.4),
+                    color: Colors.black.withValues(alpha: 0.4),
                     child: InkWell(
                       onTap: _navigateToHome,
                       borderRadius: BorderRadius.circular(20),
@@ -197,7 +197,7 @@ class _VideoSplashScreenState extends State<VideoSplashScreen> with SingleTicker
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.15),
+                            color: Colors.white.withValues(alpha: 0.15),
                             width: 1.0,
                           ),
                         ),
@@ -207,7 +207,7 @@ class _VideoSplashScreenState extends State<VideoSplashScreen> with SingleTicker
                             Text(
                               '跳过',
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.9),
+                                color: Colors.white.withValues(alpha: 0.9),
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: 0.5,
@@ -220,7 +220,7 @@ class _VideoSplashScreenState extends State<VideoSplashScreen> with SingleTicker
                               child: CircularProgressIndicator(
                                 value: progress,
                                 strokeWidth: 2,
-                                backgroundColor: Colors.white.withOpacity(0.2),
+                                backgroundColor: Colors.white.withValues(alpha: 0.2),
                                 valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
                               ),
                             ),

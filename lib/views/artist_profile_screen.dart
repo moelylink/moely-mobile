@@ -204,18 +204,18 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
         headerSlivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
               child: Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: theme.colorScheme.onSurface.withOpacity(0.08),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: theme.colorScheme.shadow.withOpacity(0.04),
+                      color: theme.colorScheme.shadow.withValues(alpha: 0.04),
                       blurRadius: 16,
                       offset: const Offset(0, 4),
                     ),
@@ -306,7 +306,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
                                     '收录作品：$worksCount 幅',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -317,7 +317,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
                                 'UID: ${widget.artistUid}',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: theme.colorScheme.onSurface.withOpacity(0.45),
+                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
                                 ),
                               ),
                             ],

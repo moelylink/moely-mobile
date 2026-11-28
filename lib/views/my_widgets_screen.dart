@@ -104,9 +104,90 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
     }
   }
 
+  void _showColorOsManualAddGuide(String romType) {
+    if (!mounted) return;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final isColoros = romType == 'coloros';
+    final manualSteps = isColoros
+        ? '在桌面双指捏合或长按空白处 → 点击「微件」（注意选择「微件」而非系统卡片）→ 找到「萌哩」即可拖动添加至桌面。'
+        : '长按桌面空白处 → 进入「原子组件」→ 滑到底部点击「经典组件 / 安卓微件」→ 找到「萌哩」添加。';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+          title: Row(
+            children: [
+              Icon(Icons.touch_app_rounded, color: theme.colorScheme.primary, size: 24),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('请手动添加小组件', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: MediaQuery.of(context).size.width * 0.85,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      isColoros
+                          ? '您的 OPPO/OnePlus/Realme 系统限制了第三方应用自动弹出添加小组件对话框，需要手动从桌面添加。'
+                          : '您的 vivo/iQOO 系统限制了第三方应用自动弹出添加小组件对话框，需要手动从桌面添加。',
+                      style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withValues(alpha: 0.75)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '手动添加步骤：',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    manualSteps,
+                    style: TextStyle(fontSize: 13, height: 1.6, color: theme.colorScheme.onSurface.withValues(alpha: 0.75)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('知道了', style: TextStyle(color: isDark ? Colors.white70 : Colors.black54)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _handlePinWidget(String providerName, String widgetName) async {
     if (!WidgetService.isPlatformAndroid) {
       ToastHelper.show(context, '当前平台不支持添加桌面小组件', type: ToastType.warning);
+      return;
+    }
+
+    final romInfo = await WidgetService.getDeviceRomInfo();
+    final romType = romInfo['romType'] ?? 'other';
+
+    // ColorOS / OriginOS：Launcher 有 widget 白名单机制（WidgetControlHelper），
+    // 第三方 app 默认不在白名单，requestPinAppWidget 会被静默拦截。直接走手动引导。
+    if (romType == 'coloros' || romType == 'originos') {
+      if (!mounted) return;
+      _showColorOsManualAddGuide(romType);
       return;
     }
 
@@ -159,9 +240,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
       return;
     }
 
-    // 等待至少两帧，确保此前所有 BottomSheet/Dialog 的关闭动画已结束、
-    // Activity window focus 已完整归还前台。部分国产 Launcher（ColorOS/OriginOS）
-    // 会在 Binder 侧检测 caller 的前台状态，focus 空窗期内调用会被静默拒绝。
+    // 等待 BottomSheet/Dialog 关闭动画结束，确保 Activity window focus 完全归还
     await Future.delayed(const Duration(milliseconds: 320));
     if (!mounted) return;
 
@@ -169,97 +248,8 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
     final success = await WidgetService.pinWidget(providerName);
     print('[MyWidgetsScreen] pinWidget returned: $success');
     if (mounted) {
-      final romType = (await WidgetService.getDeviceRomInfo())['romType'] ?? 'other';
-      final isLayoutLockRisk = romType == 'coloros' || romType == 'originos';
-
       if (success) {
-        if (isLayoutLockRisk) {
-          // ColorOS/OriginOS 上 requestPinAppWidget 即使返回 true，
-          // 若桌面「锁定布局」开启，AddItemActivity 会立即 finish() 且静默无响应。
-          final lockGuide = romType == 'coloros'
-              ? '长按桌面空白处 → 点击右上角🔒图标（或进入「桌面设置」→ 关闭「锁定布局」），解锁后再试。'
-              : '长按桌面空白处 → 进入「桌面设置」→ 关闭「锁定布局」，解锁后再试。';
-          showDialog(
-            context: context,
-            builder: (context) {
-              final theme = Theme.of(context);
-              final isDark = theme.brightness == Brightness.dark;
-              return AlertDialog(
-                backgroundColor: theme.colorScheme.surface,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
-                title: Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded, color: theme.colorScheme.primary, size: 22),
-                    const SizedBox(width: 8),
-                    const Expanded(child: Text('已发送添加请求', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
-                  ],
-                ),
-                content: SizedBox(
-                  width: MediaQuery.of(context).size.width * 0.85,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '已向系统发送小组件添加请求。若屏幕上出现了「添加到桌面」确认弹窗，请点击添加即可。',
-                          style: TextStyle(fontSize: 13, height: 1.5, color: theme.colorScheme.onSurface),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.orange.withOpacity(0.3)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 18),
-                                  SizedBox(width: 6),
-                                  Text('没有弹出确认窗口？', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.orange)),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '您的桌面布局可能已被锁定，系统将静默拒绝添加请求。\n\n解除方法：$lockGuide',
-                                style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withOpacity(0.8)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text('知道了', style: TextStyle(color: isDark ? Colors.white70 : Colors.black54)),
-                  ),
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      WidgetService.openShortcutPermissionSettings();
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.colorScheme.primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    child: const Text('检查权限与锁定'),
-                  ),
-                ],
-              );
-            },
-          );
-        } else {
-          ToastHelper.show(context, '请在系统底部弹窗中点击「添加」即可固定到桌面', type: ToastType.success);
-        }
+        ToastHelper.show(context, '请在系统底部弹窗中点击「添加」即可固定到桌面', type: ToastType.success);
       } else {
         showDialog(
           context: context,
@@ -335,15 +325,15 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
         gradient: LinearGradient(
           colors: isDark 
               ? [const Color(0xFF1E293B), const Color(0xFF334155)]
-              : [theme.colorScheme.primary.withOpacity(0.08), theme.colorScheme.secondary.withOpacity(0.08)],
+              : [theme.colorScheme.primary.withValues(alpha: 0.08), theme.colorScheme.secondary.withValues(alpha: 0.08)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark 
-              ? Colors.white.withOpacity(0.08) 
-              : theme.colorScheme.primary.withOpacity(0.15),
+              ? Colors.white.withValues(alpha: 0.08) 
+              : theme.colorScheme.primary.withValues(alpha: 0.15),
         ),
       ),
       child: ClipRRect(
@@ -354,7 +344,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => WidgetStoreScreen()),
+                MaterialPageRoute(builder: (context) => const WidgetStoreScreen()),
               ).then((_) => _loadData());
             },
             child: Padding(
@@ -364,7 +354,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.12),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(Icons.store_mall_directory_rounded, color: theme.colorScheme.primary, size: 28),
@@ -406,7 +396,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                           '浏览并添加更多二次元精美桌面小组件',
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onSurface.withOpacity(0.5),
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                           ),
                         ),
                       ],
@@ -415,7 +405,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                   Icon(
                     Icons.arrow_forward_ios_rounded,
                     size: 16,
-                    color: theme.colorScheme.onSurface.withOpacity(0.4),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                   ),
                 ],
               ),
@@ -440,9 +430,20 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
         elevation: 0,
         actions: [
           IconButton(
+            icon: const Icon(Icons.storefront_rounded),
+            tooltip: '小组件商城',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const WidgetStoreScreen()),
+              ).then((_) => _loadData());
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded),
+            tooltip: '刷新',
             onPressed: _loadData,
-          )
+          ),
         ],
       ),
       body: _isLoading
@@ -451,7 +452,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
               onRefresh: _loadData,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -480,7 +481,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                           '共 ${_activeWidgets.length} 个',
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onSurface.withOpacity(0.5),
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                           ),
                         ),
                       ],
@@ -508,7 +509,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: theme.colorScheme.primary.withOpacity(0.2),
+            color: theme.colorScheme.primary.withValues(alpha: 0.2),
             blurRadius: 10,
             offset: const Offset(0, 4),
           )
@@ -554,9 +555,9 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF66BB6A).withOpacity(0.12),
+        color: const Color(0xFF66BB6A).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF66BB6A).withOpacity(0.3)),
+        border: Border.all(color: const Color(0xFF66BB6A).withValues(alpha: 0.3)),
       ),
       child: const Row(
         children: [
@@ -593,7 +594,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.widgets_outlined, color: theme.colorScheme.primary.withOpacity(0.5), size: 48),
+              Icon(Icons.widgets_outlined, color: theme.colorScheme.primary.withValues(alpha: 0.5), size: 48),
               const SizedBox(height: 16),
               const Text(
                 '桌面上没有已添加的小组件',
@@ -603,7 +604,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
               const SizedBox(height: 8),
               Text(
                 '您可以在系统桌面长按 -> 选择「添加组件」\n找到「萌哩」即可将小组件放置在桌面上。',
-                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.5), height: 1.5),
+                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.5), height: 1.5),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -635,6 +636,10 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
           widgetColor = const Color(0xFFAB47BC); // Daily Image purple
           widgetIcon = Icons.image_rounded;
           badgeText = "每日一图";
+        } else if (wType == 'color_card') {
+          widgetColor = const Color(0xFFFF9800); // Color card amber/orange
+          widgetIcon = Icons.color_lens_rounded;
+          badgeText = "色卡";
         }
 
         return Card(
@@ -650,6 +655,8 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                   _showPetConfigOptions(context, theme, isDark, wId, wCustomName);
                 } else if (wType.startsWith('daily')) {
                   _showDailyConfigOptions(context, theme, isDark, wId, wCustomName, wType, wProvider);
+                } else if (wType == 'color_card') {
+                  _showColorCardConfigOptions(context, theme, isDark, wId, wCustomName, wProvider);
                 }
               },
               child: Padding(
@@ -659,7 +666,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: widgetColor.withOpacity(0.12),
+                        color: widgetColor.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(widgetIcon, color: widgetColor, size: 26),
@@ -683,7 +690,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: widgetColor.withOpacity(0.15),
+                                  color: widgetColor.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -705,21 +712,21 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontFamily: 'monospace',
-                                  color: theme.colorScheme.onSurface.withOpacity(0.4),
+                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Icon(
                                 Icons.settings_rounded,
                                 size: 12,
-                                color: theme.colorScheme.onSurface.withOpacity(0.4),
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 '点击修改设置',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: theme.colorScheme.onSurface.withOpacity(0.4),
+                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                                 ),
                               ),
                             ],
@@ -786,7 +793,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withOpacity(0.15),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -819,7 +826,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                     children: [
                       Text(
                         '显示模式：',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
@@ -891,7 +898,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                         ? Center(
                             child: Text(
                               '暂未添加图片，请从上方选择图片',
-                              style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                              style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
                             ),
                           )
                         : GridView.builder(
@@ -917,7 +924,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                                               httpHeaders: UserAgentService.headers,
                                               fit: BoxFit.cover,
                                               placeholder: (context, url) => Container(
-                                                color: Colors.grey.withOpacity(0.2),
+                                                color: Colors.grey.withValues(alpha: 0.2),
                                                 child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                                               ),
                                               errorWidget: (context, url, error) => const Icon(Icons.broken_image),
@@ -1038,7 +1045,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withOpacity(0.15),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1068,7 +1075,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.08),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Row(
@@ -1080,7 +1087,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                             '您可以在桌面组件上直接点击【喂食】、【互动】或【状态】按钮与看板娘互动。',
                             style: TextStyle(
                               fontSize: 12,
-                              color: theme.colorScheme.onSurface.withOpacity(0.7),
+                              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                               height: 1.4,
                             ),
                           ),
@@ -1184,7 +1191,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withOpacity(0.15),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1215,12 +1222,12 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                     children: [
                       Text(
                         '组件规格：',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
                       ),
                       const SizedBox(width: 8),
                       Chip(
                         label: Text(specName),
-                        backgroundColor: theme.colorScheme.secondary.withOpacity(0.1),
+                        backgroundColor: theme.colorScheme.secondary.withValues(alpha: 0.1),
                         side: BorderSide.none,
                       ),
                     ],
@@ -1259,6 +1266,143 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                                 ? nameController.text.trim()
                                 : defaultName;
                             final success = await WidgetService.saveWidgetCustomName(widgetId, finalName);
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              if (success) {
+                                ToastHelper.show(context, '保存名称成功！', type: ToastType.success);
+                                _loadData();
+                              } else {
+                                ToastHelper.show(context, '保存失败，请重试', type: ToastType.error);
+                              }
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: theme.colorScheme.primary,
+                            foregroundColor: theme.colorScheme.onPrimary,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: const Text('应用修改', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showColorCardConfigOptions(
+    BuildContext context,
+    ThemeData theme,
+    bool isDark,
+    int widgetId,
+    String currentName,
+    String provider,
+  ) {
+    final nameController = TextEditingController(text: currentName);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return Container(
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              padding: EdgeInsets.only(
+                left: 24,
+                right: 24,
+                top: 20,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    '配置色彩灵感卡 (#$widgetId)',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: nameController,
+                    decoration: InputDecoration(
+                      labelText: '自定义小组件名称',
+                      hintText: '例如：桌面色卡、配色灵感',
+                      prefixIcon: const Icon(Icons.badge_rounded),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Text(
+                        '组件规格：',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+                      ),
+                      const SizedBox(width: 8),
+                      Chip(
+                        label: const Text('标准横条 (4 × 1)'),
+                        backgroundColor: const Color(0xFFFF9800).withValues(alpha: 0.12),
+                        side: BorderSide.none,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final success = await WidgetService.updateWidget(provider);
+                      if (context.mounted && success) {
+                        ToastHelper.show(context, '已触发色卡重新提取与刷新！', type: ToastType.success);
+                      }
+                    },
+                    icon: const Icon(Icons.sync_rounded),
+                    label: const Text('强制刷新提取当期色板'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('取消'),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            final newName = nameController.text.trim();
+                            if (newName.isEmpty) return;
+                            final success = await WidgetService.saveWidgetCustomName(widgetId, newName);
                             if (context.mounted) {
                               Navigator.pop(context);
                               if (success) {
@@ -1458,7 +1602,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                                         httpHeaders: UserAgentService.headers,
                                         fit: BoxFit.cover,
                                         placeholder: (context, url) => Container(
-                                          color: Colors.grey.withOpacity(0.2),
+                                          color: Colors.grey.withValues(alpha: 0.2),
                                           child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                                         ),
                                         errorWidget: (context, url, error) => const Icon(Icons.broken_image),
