@@ -25,7 +25,13 @@ class FavoritesScreen extends StatefulWidget {
 }
 
 class _FavoritesScreenState extends State<FavoritesScreen> {
-  final _supabase = Supabase.instance.client;
+  SupabaseClient? get _supabase {
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
   List<dynamic> _bookmarks = [];
   bool _isLoading = true;
   bool _isSyncing = false;
@@ -84,7 +90,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   /// Load from local JSON cache first, then trigger background sync with Supabase
   Future<void> _loadLocalAndSync() async {
-    setState(() => _isLoading = true);
+    if (!_isLoading && mounted) {
+      setState(() => _isLoading = true);
+    }
 
     try {
       final imgDir = await _getFavoritesImagesDir();
@@ -97,34 +105,45 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       if (jsonFile.existsSync()) {
         final content = await jsonFile.readAsString();
         final list = json.decode(content) as List;
-        setState(() {
-          _bookmarks = list;
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _bookmarks = list;
+            _isLoading = false;
+          });
+        }
       }
     } catch (_) {}
 
     // 2. If logged in, trigger cloud sync
     if (AuthService.instance.isLoggedIn) {
       _syncWithCloud();
-    } else {
+    } else if (mounted) {
       setState(() => _isLoading = false);
     }
   }
 
   Future<void> _syncWithCloud() async {
     if (_isSyncing) return;
-    setState(() {
-      _isSyncing = true;
-      _syncProgressText = '正在从云端拉取收藏...';
-    });
+    final client = _supabase;
+    if (client == null) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _isSyncing = true;
+        _syncProgressText = '正在从云端拉取收藏...';
+      });
+    }
 
     try {
-      final userId = _supabase.auth.currentUser?.id;
+      final userId = client.auth.currentUser?.id;
       if (userId == null) return;
 
       // 1. Pull from Supabase
-      final response = await _supabase
+      final response = await client
           .from('bookmarks')
           .select('id, url, image, created_at')
           .eq('user_id', userId)
@@ -136,11 +155,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       final jsonFile = await _getFavoritesJsonFile();
       await jsonFile.writeAsString(json.encode(cloudBookmarks));
 
-      setState(() {
-        _bookmarks = cloudBookmarks;
-        _isLoading = false;
-        _syncProgressText = '元数据同步完成，正在缓存图片...';
-      });
+      if (mounted) {
+        setState(() {
+          _bookmarks = cloudBookmarks;
+          _isLoading = false;
+          _syncProgressText = '元数据同步完成，正在缓存图片...';
+        });
+      }
 
       // 3. Background download bookmark images for true offline capability
       final imagesDir = await _getFavoritesImagesDir();
@@ -210,14 +231,17 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
     try {
       // 1. Delete from Supabase
-      if (AuthService.instance.isLoggedIn) {
-        await _supabase.from('bookmarks').delete().eq('id', id);
+      final client = _supabase;
+      if (AuthService.instance.isLoggedIn && client != null) {
+        await client.from('bookmarks').delete().eq('id', id);
       }
 
       // 2. Remove from local list
-      setState(() {
-        _bookmarks.removeWhere((item) => item['id'].toString() == id);
-      });
+      if (mounted) {
+        setState(() {
+          _bookmarks.removeWhere((item) => item['id'].toString() == id);
+        });
+      }
 
       // 3. Update local json
       final jsonFile = await _getFavoritesJsonFile();
@@ -389,10 +413,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   Widget _buildGrid(ThemeData theme) {
     // 1. Sort bookmarks based on time and _isAscending
-    final sorted = List.from(_bookmarks);
+    final sorted = _bookmarks.whereType<Map>().toList();
     sorted.sort((a, b) {
-      final tA = DateTime.tryParse(a['created_at'].toString()) ?? DateTime.now();
-      final tB = DateTime.tryParse(b['created_at'].toString()) ?? DateTime.now();
+      final tA = DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime.now();
+      final tB = DateTime.tryParse(b['created_at']?.toString() ?? '') ?? DateTime.now();
       return _isAscending ? tA.compareTo(tB) : tB.compareTo(tA);
     });
 
@@ -420,43 +444,48 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
     return Stack(
       children: [
-        // A. Scrollable Grid Container
-        Positioned.fill(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (scrollNotification) {
-              final metrics = scrollNotification.metrics;
-              final bool isAtBottom = metrics.maxScrollExtent > 0 && metrics.pixels >= metrics.maxScrollExtent - 1.0;
+        // A. Scrollable Grid Container (CustomScrollView + SliverMasonryGrid matching MoelyWaterfallView)
+        NotificationListener<ScrollNotification>(
+          onNotification: (scrollNotification) {
+            final metrics = scrollNotification.metrics;
+            final bool isAtBottom = metrics.maxScrollExtent > 0 && metrics.pixels >= metrics.maxScrollExtent - 1.0;
 
-              if (isAtBottom) {
-                _scrollTimer?.cancel();
-                if (!_isPaginationVisible.value) {
-                  _isPaginationVisible.value = true;
-                }
-              } else if (scrollNotification is ScrollStartNotification) {
+            if (isAtBottom) {
+              _scrollTimer?.cancel();
+              if (!_isPaginationVisible.value) {
+                _isPaginationVisible.value = true;
+              }
+            } else if (scrollNotification is ScrollStartNotification) {
+              _onScrollStarted();
+            } else if (scrollNotification is ScrollUpdateNotification) {
+              if (_isPaginationVisible.value) {
                 _onScrollStarted();
-              } else if (scrollNotification is ScrollUpdateNotification) {
-                if (_isPaginationVisible.value) {
-                  _onScrollStarted();
-                }
-              } else if (scrollNotification is ScrollEndNotification) {
-                _onScrollEnded();
               }
+            } else if (scrollNotification is ScrollEndNotification) {
+              _onScrollEnded();
+            }
 
-              if (scrollNotification is ScrollUpdateNotification || scrollNotification is ScrollEndNotification) {
-                if (enableInfinite && metrics.extentAfter < 500) {
-                  if (pageItems.length < totalItems) {
-                    setState(() {
-                      _currentPage++;
-                    });
-                  }
+            if (scrollNotification is ScrollUpdateNotification || scrollNotification is ScrollEndNotification) {
+              if (enableInfinite && metrics.extentAfter < 500) {
+                if (pageItems.length < totalItems) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _currentPage * _itemsPerPage < totalItems) {
+                      setState(() {
+                        _currentPage++;
+                      });
+                    }
+                  });
                 }
               }
-              return false;
-            },
-            child: Column(
-              children: [
-                // Sort & Summary Info Bar
-                Padding(
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              // Sort & Summary Info Bar
+              SliverToBoxAdapter(
+                child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -490,32 +519,18 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     ],
                   ),
                 ),
+              ),
 
-                // Grid itself
-                Expanded(
-                  child: MasonryGridView.count(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    padding: const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 90.0),
-                    itemCount: pageItems.length + (hasMoreInfinite ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index >= pageItems.length) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24.0),
-                          child: Center(
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: theme.colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      final item = pageItems[index];
+              // Grid itself
+              SliverPadding(
+                padding: const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 90.0),
+                sliver: SliverMasonryGrid.count(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childCount: pageItems.length,
+                  itemBuilder: (context, index) {
+                    final item = pageItems[index];
                       final id = item['id'].toString();
                       final workId = _extractWorkId(item);
                       final imageUrl = item['image'].toString();
@@ -545,6 +560,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                               localFile,
                               fit: BoxFit.cover,
                               width: double.infinity,
+                              errorBuilder: (context, error, stackTrace) => Container(
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                                child: const Center(
+                                  child: Icon(Icons.broken_image_rounded, size: 32),
+                                ),
+                              ),
                             );
                           } else {
                             return CachedNetworkImage(
@@ -590,16 +611,14 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                 
                                 // Delete overlay button (top right)
                                 Positioned(
-                                  top: 6,
-                                  right: 6,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.4),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: IconButton(
-                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 18),
-                                      onPressed: () {
+                                  top: 8,
+                                  right: 8,
+                                  child: Material(
+                                    color: Colors.black.withValues(alpha: 0.45),
+                                    shape: const CircleBorder(),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: () {
                                         showDialog(
                                           context: context,
                                           builder: (context) => AlertDialog(
@@ -628,6 +647,17 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                           ),
                                         );
                                       },
+                                      child: const SizedBox(
+                                        width: 28,
+                                        height: 28,
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: Colors.white,
+                                            size: 16,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -679,10 +709,26 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                         ),
                       );
                     },
+                ),
+              ),
+
+              if (hasMoreInfinite)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 90),
+                    child: Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
 

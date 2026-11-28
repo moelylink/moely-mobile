@@ -7,6 +7,8 @@ import 'artists_list_screen.dart';
 import '../utils/search_history_helper.dart';
 
 class ExploreTab extends StatefulWidget {
+  static final GlobalKey searchBarKey = GlobalKey();
+
   const ExploreTab({super.key});
 
   @override
@@ -100,6 +102,7 @@ class _ExploreTabState extends State<ExploreTab> with AutomaticKeepAliveClientMi
 
               // Search Bar
               Container(
+                key: ExploreTab.searchBarKey,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(20.0),

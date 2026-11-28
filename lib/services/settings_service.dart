@@ -34,6 +34,7 @@ class AppSettings extends ChangeNotifier {
   bool _showGridImageInfo = true;
   bool _autoCheckUpdate = true;
   bool _debugMode = false;
+  bool _hasSeenOnboarding = false;
   int _maxCacheSizeIndex = 4; // 0: 自动, 1: 2GB, 2: 5GB, 3: 10GB, 4: 无限制
   int _autoClearDaysIndex = 4; // 0: 7天, 1: 14天, 2: 30天, 3: 90天, 4: 不清理
 
@@ -78,6 +79,7 @@ class AppSettings extends ChangeNotifier {
   bool get showGridImageInfo => _showGridImageInfo;
   bool get autoCheckUpdate => _autoCheckUpdate;
   bool get debugMode => _debugMode;
+  bool get hasSeenOnboarding => _hasSeenOnboarding;
   int get maxCacheSizeIndex => _maxCacheSizeIndex;
   int get autoClearDaysIndex => _autoClearDaysIndex;
 
@@ -144,6 +146,9 @@ class AppSettings extends ChangeNotifier {
         }
         if (data['debugMode'] != null) {
           _debugMode = data['debugMode'];
+        }
+        if (data['hasSeenOnboarding'] != null) {
+          _hasSeenOnboarding = data['hasSeenOnboarding'];
         }
         if (data['maxCacheSizeIndex'] != null) {
           _maxCacheSizeIndex = data['maxCacheSizeIndex'];
@@ -222,6 +227,7 @@ class AppSettings extends ChangeNotifier {
         'showGridImageInfo': _showGridImageInfo,
         'autoCheckUpdate': _autoCheckUpdate,
         'debugMode': _debugMode,
+        'hasSeenOnboarding': _hasSeenOnboarding,
         'maxCacheSizeIndex': _maxCacheSizeIndex,
         'autoClearDaysIndex': _autoClearDaysIndex,
       };
@@ -364,6 +370,12 @@ class AppSettings extends ChangeNotifier {
 
   void setDebugMode(bool debug) {
     _debugMode = debug;
+    save();
+    notifyListeners();
+  }
+
+  void setHasSeenOnboarding(bool seen) {
+    _hasSeenOnboarding = seen;
     save();
     notifyListeners();
   }

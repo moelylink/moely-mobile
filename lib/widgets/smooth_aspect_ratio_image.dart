@@ -72,7 +72,15 @@ class _SmoothAspectRatioImageState extends State<SmoothAspectRatioImage> {
 
       listener = ImageStreamListener(
         (ImageInfo info, bool synchronousCall) {
+          if (info.image.height <= 0 || info.image.width <= 0) {
+            stream.removeListener(listener);
+            return;
+          }
           final double ratio = info.image.width / info.image.height;
+          if (!ratio.isFinite || ratio <= 0) {
+            stream.removeListener(listener);
+            return;
+          }
           _aspectRatioCache[cacheKey] = ratio; // Write to cache
           if (mounted) {
             setState(() {

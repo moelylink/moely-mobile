@@ -10,6 +10,8 @@ import 'my_widgets_screen.dart';
 import 'kanban_screen.dart';
 
 class MineTab extends StatefulWidget {
+  static final GlobalKey localServicesCardKey = GlobalKey();
+
   const MineTab({super.key});
 
   @override
@@ -306,6 +308,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
 
               _buildSectionHeader(theme, '本地管理与服务'),
               Card(
+                key: MineTab.localServicesCardKey,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
                 ),

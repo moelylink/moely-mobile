@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../services/settings_service.dart';
 import '../services/log_service.dart';
 import 'storage_management_screen.dart';
+import 'home_screen.dart';
 import '../utils/cache_helper.dart';
 import '../utils/toast_helper.dart';
 import '../services/url_handler_service.dart';
@@ -995,6 +996,33 @@ class _SettingsTabState extends State<SettingsTab>
                       ),
                       onTap: () {
                         UpdateService.checkUpdate(force: true);
+                      },
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      leading: Icon(
+                        Icons.explore_outlined,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '新手引导',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '重新查看应用核心功能引导与交互演示',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
+                      onTap: () {
+                        HomeScreen.homeKey.currentState?.startOnboardingTour();
                       },
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),

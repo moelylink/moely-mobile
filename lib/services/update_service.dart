@@ -10,6 +10,7 @@ import '../services/settings_service.dart';
 import '../utils/toast_helper.dart';
 import '../services/url_handler_service.dart';
 import '../utils/notification_helper.dart';
+import '../utils/permission_rationale_helper.dart';
 
 class UpdateService {
   static bool _isDownloading = false;
@@ -266,15 +267,27 @@ class UpdateService {
       if (Platform.isAndroid) {
         final status = await Permission.requestInstallPackages.status;
         if (!status.isGranted) {
-          // Request permission
-          final result = await Permission.requestInstallPackages.request();
+          if (!context.mounted) {
+            _isDownloading = false;
+            return;
+          }
+          // Request permission with an in-page rationale banner
+          final result = await PermissionRationaleHelper.runWithRationale(
+            context: context,
+            icon: Icons.install_mobile_rounded,
+            title: '应用安装权限说明',
+            description: '用于在应用内下载新版安装包完成后，自动拉起系统安装器完成版本更新。',
+            action: () => Permission.requestInstallPackages.request(),
+          );
           if (!result.isGranted) {
             _isDownloading = false;
-            ToastHelper.show(
-              context,
-              '未获得应用安装权限，无法自动安装',
-              type: ToastType.error,
-            );
+            if (context.mounted) {
+              ToastHelper.show(
+                context,
+                '未获得应用安装权限，无法自动安装',
+                type: ToastType.error,
+              );
+            }
             return;
           }
         }

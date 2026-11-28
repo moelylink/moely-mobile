@@ -69,11 +69,25 @@ class NotificationHelper {
           enableVibration: true,
         ));
         
-        // Request notifications permission at runtime (required for Android 13+)
+        // Notification permission is requested later with an in-page rationale banner.
+      }
+
+      _initialized = true;
+    } catch (e) {
+      debugPrint('Failed to initialize local notifications: $e');
+    }
+  }
+
+  /// Requests runtime notification permission (Android 13+ / iOS).
+  static Future<void> requestNotificationPermission() async {
+    try {
+      final androidPlugin = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin != null) {
         await androidPlugin.requestNotificationsPermission();
       }
 
-      // Request permission for iOS/macOS
       final iosPlugin = _notificationsPlugin
           .resolvePlatformSpecificImplementation<
               IOSFlutterLocalNotificationsPlugin>();
@@ -84,10 +98,8 @@ class NotificationHelper {
           sound: true,
         );
       }
-
-      _initialized = true;
     } catch (e) {
-      debugPrint('Failed to initialize local notifications: $e');
+      debugPrint('Failed to request notification permission: $e');
     }
   }
 
