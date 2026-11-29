@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../utils/toast_helper.dart';
 import '../utils/browser_helper.dart';
 import '../services/auth_service.dart';
+import '../services/url_handler_service.dart';
 import '../widgets/feature_intro_carousel.dart';
-import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -21,7 +21,11 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    AuthService.instance.addListener(_onAuthStateChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        UrlHandlerService.handlePendingUrl(context);
+      }
+    });
   }
 
   @override
@@ -36,21 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _loginFactor.dispose();
-    AuthService.instance.removeListener(_onAuthStateChanged);
     super.dispose();
-  }
-
-  void _onAuthStateChanged() {
-    if (AuthService.instance.isLoggedIn && mounted) {
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      } else {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => HomeScreen()),
-          (route) => false,
-        );
-      }
-    }
   }
 
   Future<void> _handleWebLogin() async {
@@ -59,9 +49,12 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await BrowserHelper.launchWithChromePriority(
-        'https://user.moely.link/login/?redirect=moely://auth-callback',
-      );
+      final state = AuthService.instance.createAuthState();
+      final loginUrl = Uri.https('user.moely.link', '/login/', {
+        'redirect': 'moely://auth-callback',
+        'state': state,
+      }).toString();
+      await BrowserHelper.launchWithChromePriority(loginUrl);
     } catch (e) {
       if (mounted) {
         ToastHelper.show(

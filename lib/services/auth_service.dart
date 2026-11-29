@@ -1,5 +1,11 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:pointycastle/export.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'settings_service.dart';
 import 'url_handler_service.dart';
 import '../views/home_screen.dart';
 import '../views/login_screen.dart';
@@ -27,6 +33,105 @@ class AuthService extends ChangeNotifier {
   
   SupabaseClient get _client => Supabase.instance.client;
   Session? _currentSession;
+
+  static const Duration _authStateTtl = Duration(minutes: 10);
+
+  /// 生成一次性加密随机 OAuth state 并持久化，用于防止伪造/重放回调请求
+  String createAuthState() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(24, (_) => random.nextInt(256));
+    final state = base64UrlEncode(bytes).replaceAll('=', '');
+    AppSettings.instance.setPendingAuthState(
+      state,
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    return state;
+  }
+
+  /// 使用本地持久化的一次性 state 对回调密文 payload 做 AES-256-GCM 解密并校验时效（用后即焚）
+  ({String accessToken, String refreshToken})? decryptAuthPayload(
+    String? encodedPayload,
+  ) {
+    final expectedState = AppSettings.instance.pendingAuthState;
+    final createdAt = AppSettings.instance.pendingAuthStateAt;
+    AppSettings.instance.clearPendingAuthState();
+
+    if (encodedPayload == null ||
+        encodedPayload.isEmpty ||
+        expectedState.isEmpty) {
+      return null;
+    }
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final ageMs = nowMs - createdAt;
+    if (ageMs < 0 || ageMs > _authStateTtl.inMilliseconds) {
+      return null;
+    }
+
+    return decryptPayloadWithState(
+      encodedPayload,
+      expectedState,
+      nowMs: nowMs,
+    );
+  }
+
+  /// 纯函数 AES-256-GCM 解密（SHA-256(state) 派生密钥），便于单元测试
+  @visibleForTesting
+  static ({String accessToken, String refreshToken})? decryptPayloadWithState(
+    String encodedPayload,
+    String state, {
+    int? nowMs,
+  }) {
+    if (encodedPayload.isEmpty || state.isEmpty) return null;
+    try {
+      var normalized = encodedPayload.trim();
+      while (normalized.length % 4 != 0) {
+        normalized += '=';
+      }
+      final rawBytes = base64Url.decode(normalized);
+      // 至少包含 12 字节 IV + 1 字节密文 + 16 字节 GCM Tag
+      if (rawBytes.length <= 28) return null;
+
+      final iv = Uint8List.fromList(rawBytes.sublist(0, 12));
+      final cipherAndTag = Uint8List.fromList(rawBytes.sublist(12));
+      final keyBytes = Uint8List.fromList(
+        sha256.convert(utf8.encode(state)).bytes,
+      );
+
+      final cipher = GCMBlockCipher(AESEngine())
+        ..init(
+          false,
+          AEADParameters(KeyParameter(keyBytes), 128, iv, Uint8List(0)),
+        );
+
+      final plainBytes = cipher.process(cipherAndTag);
+      final decoded = jsonDecode(utf8.decode(plainBytes));
+      if (decoded is! Map<String, dynamic>) return null;
+
+      final accessToken = decoded['access_token'];
+      final refreshToken = decoded['refresh_token'];
+      final ts = decoded['ts'];
+
+      if (accessToken is! String ||
+          accessToken.isEmpty ||
+          refreshToken is! String ||
+          refreshToken.isEmpty) {
+        return null;
+      }
+
+      if (ts is int) {
+        final currentMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+        if ((currentMs - ts).abs() > _authStateTtl.inMilliseconds) {
+          return null;
+        }
+      }
+
+      return (accessToken: accessToken, refreshToken: refreshToken);
+    } catch (e) {
+      debugPrint('[AuthService] decryptPayloadWithState failed: $e');
+      return null;
+    }
+  }
 
   /// 外部显式更新 Session 并分发状态变更
   void updateSession(Session? session) {

@@ -26,6 +26,8 @@ class UrlHandlerService {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   static final AppLinks _appLinks = AppLinks();
   static String? pendingUrl;
+  static bool _isHandlingAuthCallback = false;
+  static String? _lastHandledAuthCallbackUrl;
 
   /// Initialize system-wide AppLinks listeners for deep linking.
   static void initialize() {
@@ -82,7 +84,20 @@ class UrlHandlerService {
     }
   }
 
+  static bool _isAuthCallbackUri(String url) {
+    final parsed = Uri.tryParse(url.trim());
+    if (parsed == null) return false;
+    return parsed.scheme.toLowerCase() == 'moely' &&
+        parsed.host.toLowerCase() == 'auth-callback';
+  }
+
   static Future<void> _handleAuthCallback(BuildContext? context, String url) async {
+    if (_isHandlingAuthCallback || _lastHandledAuthCallbackUrl == url) {
+      debugPrint("Ignored duplicate/concurrent auth callback");
+      return;
+    }
+    _isHandlingAuthCallback = true;
+    _lastHandledAuthCallbackUrl = url;
     debugPrint("Intercepted Authentication Callback Deep Link: $url");
 
     try {
@@ -103,6 +118,7 @@ class UrlHandlerService {
 
       final errorDesc = params['error_description'] ?? params['error'];
       if (errorDesc != null && errorDesc.isNotEmpty) {
+        AuthService.instance.decryptAuthPayload(null); // 清理本地 pendingAuthState
         debugPrint("Auth Callback error: $errorDesc");
         final toastCtx = navigatorKey.currentContext;
         if (toastCtx != null && toastCtx.mounted) {
@@ -111,9 +127,23 @@ class UrlHandlerService {
         return;
       }
 
-      final accessToken = params['access_token'];
-      final refreshToken = params['refresh_token'];
-      final code = params['code'];
+      // 防伪造加密校验：必须携带由本地 state 加密的 payload，回调 URL 不含明文 token 与 state
+      final decrypted = AuthService.instance.decryptAuthPayload(params['payload']);
+      if (decrypted == null) {
+        debugPrint("Auth callback rejected: missing or invalid encrypted payload");
+        final toastCtx = navigatorKey.currentContext;
+        if (toastCtx != null && toastCtx.mounted) {
+          ToastHelper.show(
+            toastCtx,
+            '登录凭证校验失败或已过期，请从官方客户端重新发起登录',
+            type: ToastType.error,
+          );
+        }
+        return;
+      }
+
+      final accessToken = decrypted.accessToken;
+      final refreshToken = decrypted.refreshToken;
 
       Session? session;
       int retryCount = 0;
@@ -121,23 +151,13 @@ class UrlHandlerService {
 
       while (retryCount < maxRetries) {
         try {
-          if (accessToken != null && refreshToken != null) {
-            debugPrint("Recovering session (attempt ${retryCount + 1}/$maxRetries)...");
-            final response = await Supabase.instance.client.auth.setSession(
-              refreshToken,
-              accessToken: accessToken,
-            );
-            session = response.session;
-            break;
-          } else if (code != null && code.isNotEmpty) {
-            debugPrint("Exchanging PKCE code (attempt ${retryCount + 1}/$maxRetries)...");
-            final response = await Supabase.instance.client.auth.exchangeCodeForSession(code);
-            session = response.session;
-            break;
-          } else {
-            debugPrint("No auth token or code found in URL params: $params");
-            break;
-          }
+          debugPrint("Recovering encrypted session (attempt ${retryCount + 1}/$maxRetries)...");
+          final response = await Supabase.instance.client.auth.setSession(
+            refreshToken,
+            accessToken: accessToken,
+          );
+          session = response.session;
+          break;
         } catch (e) {
           retryCount++;
           debugPrint("Attempt $retryCount failed with error: $e");
@@ -175,6 +195,8 @@ class UrlHandlerService {
       if (errCtx != null && errCtx.mounted) {
         ToastHelper.show(errCtx, '登录会话同步异常: $e', type: ToastType.error);
       }
+    } finally {
+      _isHandlingAuthCallback = false;
     }
   }
 
@@ -184,7 +206,7 @@ class UrlHandlerService {
     if (url.isEmpty) return false;
 
     // 1. Intercept Deep Link Auth Callbacks before any normalization
-    if (url.startsWith('moely://auth-callback')) {
+    if (_isAuthCallbackUri(url)) {
       _handleAuthCallback(context, url);
       return true;
     }

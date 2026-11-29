@@ -35,6 +35,9 @@ class AppSettings extends ChangeNotifier {
   bool _autoCheckUpdate = true;
   bool _debugMode = false;
   bool _hasSeenOnboarding = false;
+  String _lastSeenNoticeHash = '';
+  String _pendingAuthState = '';
+  int _pendingAuthStateAt = 0;
   int _maxCacheSizeIndex = 4; // 0: 自动, 1: 2GB, 2: 5GB, 3: 10GB, 4: 无限制
   int _autoClearDaysIndex = 4; // 0: 7天, 1: 14天, 2: 30天, 3: 90天, 4: 不清理
 
@@ -80,6 +83,9 @@ class AppSettings extends ChangeNotifier {
   bool get autoCheckUpdate => _autoCheckUpdate;
   bool get debugMode => _debugMode;
   bool get hasSeenOnboarding => _hasSeenOnboarding;
+  String get lastSeenNoticeHash => _lastSeenNoticeHash;
+  String get pendingAuthState => _pendingAuthState;
+  int get pendingAuthStateAt => _pendingAuthStateAt;
   int get maxCacheSizeIndex => _maxCacheSizeIndex;
   int get autoClearDaysIndex => _autoClearDaysIndex;
 
@@ -149,6 +155,15 @@ class AppSettings extends ChangeNotifier {
         }
         if (data['hasSeenOnboarding'] != null) {
           _hasSeenOnboarding = data['hasSeenOnboarding'];
+        }
+        if (data['lastSeenNoticeHash'] != null) {
+          _lastSeenNoticeHash = data['lastSeenNoticeHash'];
+        }
+        if (data['pendingAuthState'] != null) {
+          _pendingAuthState = data['pendingAuthState'];
+        }
+        if (data['pendingAuthStateAt'] != null && data['pendingAuthStateAt'] is int) {
+          _pendingAuthStateAt = data['pendingAuthStateAt'];
         }
         if (data['maxCacheSizeIndex'] != null) {
           _maxCacheSizeIndex = data['maxCacheSizeIndex'];
@@ -228,6 +243,9 @@ class AppSettings extends ChangeNotifier {
         'autoCheckUpdate': _autoCheckUpdate,
         'debugMode': _debugMode,
         'hasSeenOnboarding': _hasSeenOnboarding,
+        'lastSeenNoticeHash': _lastSeenNoticeHash,
+        'pendingAuthState': _pendingAuthState,
+        'pendingAuthStateAt': _pendingAuthStateAt,
         'maxCacheSizeIndex': _maxCacheSizeIndex,
         'autoClearDaysIndex': _autoClearDaysIndex,
       };
@@ -378,6 +396,24 @@ class AppSettings extends ChangeNotifier {
     _hasSeenOnboarding = seen;
     save();
     notifyListeners();
+  }
+
+  void setLastSeenNoticeHash(String hash) {
+    _lastSeenNoticeHash = hash;
+    save();
+  }
+
+  void setPendingAuthState(String state, int timestampMs) {
+    _pendingAuthState = state;
+    _pendingAuthStateAt = timestampMs;
+    save();
+  }
+
+  void clearPendingAuthState() {
+    if (_pendingAuthState.isEmpty && _pendingAuthStateAt == 0) return;
+    _pendingAuthState = '';
+    _pendingAuthStateAt = 0;
+    save();
   }
 
   void setMaxCacheSizeIndex(int index) {

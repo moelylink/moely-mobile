@@ -10,6 +10,7 @@ import 'settings_tab.dart';
 import 'mine_tab.dart';
 import 'image_detail_screen.dart';
 import '../models/image_item.dart';
+import '../services/notice_service.dart';
 import '../services/update_service.dart';
 import '../services/url_handler_service.dart';
 import '../services/widget_service.dart';
@@ -171,7 +172,6 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
     );
     _pillPositionAnimation = AlwaysStoppedAnimation<double>(_currentIndex.toDouble());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      UpdateService.checkUpdate();
       UrlHandlerService.handlePendingUrl(context);
       if (!AppSettings.instance.hasSeenOnboarding) {
         if (mounted) {
@@ -187,6 +187,8 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
   Future<void> _runStartupPermissionsAndChecks() async {
     await _requestPermissions();
     await _checkAndRequestShortcutPermission();
+    await NoticeService.checkNotice();
+    UpdateService.checkUpdate();
   }
 
   List<CoachMarkStep> _buildOnboardingSteps() {
