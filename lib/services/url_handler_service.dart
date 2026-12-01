@@ -26,6 +26,7 @@ class UrlHandlerService {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   static final AppLinks _appLinks = AppLinks();
   static String? pendingUrl;
+  static BuildContext? _pendingUiContext;
   static bool _isHandlingAuthCallback = false;
   static String? _lastHandledAuthCallbackUrl;
 
@@ -35,7 +36,18 @@ class UrlHandlerService {
     _appLinks.getInitialLink().then((uri) {
       if (uri != null) {
         debugPrint('Cold start AppLink received: $uri');
-        pendingUrl = uri.toString();
+        final urlStr = uri.toString();
+        if (_pendingUiContext != null && _pendingUiContext!.mounted) {
+          final ctx = _pendingUiContext!;
+          _pendingUiContext = null;
+          Future.delayed(const Duration(milliseconds: 100), () {
+            if (ctx.mounted) {
+              handleUrl(ctx, urlStr);
+            }
+          });
+        } else {
+          pendingUrl = urlStr;
+        }
       }
     });
 
@@ -56,9 +68,12 @@ class UrlHandlerService {
     if (pendingUrl != null) {
       final url = pendingUrl!;
       pendingUrl = null;
+      _pendingUiContext = null;
       Future.delayed(const Duration(milliseconds: 500), () {
         handleUrl(context, url);
       });
+    } else {
+      _pendingUiContext = context;
     }
   }
 
@@ -104,7 +119,8 @@ class UrlHandlerService {
       // Small pause to allow OS radio/network stack to stabilize after returning from background browser
       await Future.delayed(const Duration(milliseconds: 150));
 
-      final uri = Uri.parse(url);
+      final trimmedUrl = url.trim();
+      final uri = Uri.parse(trimmedUrl);
       final params = <String, String>{};
       params.addAll(uri.queryParameters);
 
@@ -118,6 +134,7 @@ class UrlHandlerService {
 
       final errorDesc = params['error_description'] ?? params['error'];
       if (errorDesc != null && errorDesc.isNotEmpty) {
+        _lastHandledAuthCallbackUrl = null;
         AuthService.instance.decryptAuthPayload(null); // 清理本地 pendingAuthState
         debugPrint("Auth Callback error: $errorDesc");
         final toastCtx = navigatorKey.currentContext;
@@ -152,10 +169,9 @@ class UrlHandlerService {
       while (retryCount < maxRetries) {
         try {
           debugPrint("Recovering encrypted session (attempt ${retryCount + 1}/$maxRetries)...");
-          final response = await Supabase.instance.client.auth.setSession(
-            refreshToken,
-            accessToken: accessToken,
-          );
+          final response = await Supabase.instance.client.auth
+              .setSession(refreshToken, accessToken: accessToken)
+              .timeout(const Duration(seconds: 12));
           session = response.session;
           break;
         } catch (e) {

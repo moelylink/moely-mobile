@@ -94,6 +94,8 @@ flutter:
     - assets/pet/capoo/
     - assets/pet/siamese/
     - assets/pet/salary/
+    - assets/pet/shuitun/
+    - assets/pet/shengnv/
     - assets/manor_house.png
     - assets/moely_loader.json
 

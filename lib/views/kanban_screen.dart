@@ -1938,7 +1938,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
   }
 
   Widget _buildPetImage(KanbanState state, String emoji, String? temporaryAction, String currentSkin) {
-    const validSkins = ['capoo', 'siamese', 'salary'];
+    const validSkins = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'];
     final skinFolder = validSkins.contains(currentSkin) ? currentSkin : 'capoo';
     String assetPath;
     
@@ -2899,6 +2899,20 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         'cost': 5,
         'desc': '打工人的月薪喵，疯狂赚喵粮！',
         'thumbnail': 'assets/pet/salary/play.webp',
+      },
+      {
+        'id': 'shuitun',
+        'name': '水豚噜噜',
+        'cost': 0,
+        'desc': '情绪稳定的水豚噜噜，头顶橘子超治愈！',
+        'thumbnail': 'assets/pet/shuitun/play.webp',
+      },
+      {
+        'id': 'shengnv',
+        'name': '白圣女',
+        'cost': 0,
+        'desc': '温柔治愈的圣女塞西莉娅，软萌可爱！',
+        'thumbnail': 'assets/pet/shengnv/play.webp',
       },
     ];
 

@@ -116,7 +116,7 @@ class KanbanService extends ChangeNotifier {
   DateTime get nowTime => DateTime.now().add(_serverTimeOffset);
 
   String _currentSkin = 'capoo';
-  List<String> _unlockedSkins = ['capoo', 'siamese', 'salary'];
+  List<String> _unlockedSkins = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'];
 
   String get currentSkin => _currentSkin;
   List<String> get unlockedSkins => _unlockedSkins;
@@ -246,7 +246,7 @@ class KanbanService extends ChangeNotifier {
         }
         if (data['currentSkin'] != null) {
           final loadedSkin = data['currentSkin'] as String;
-          _currentSkin = ['capoo', 'siamese', 'salary'].contains(loadedSkin) ? loadedSkin : 'capoo';
+          _currentSkin = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'].contains(loadedSkin) ? loadedSkin : 'capoo';
         }
         if (data['unlockedSkins'] != null) {
           final loadedSkins = (data['unlockedSkins'] as List<dynamic>).map((e) => e.toString()).toList();
@@ -884,7 +884,7 @@ class KanbanService extends ChangeNotifier {
     _eatingTimer?.cancel();
     _currentState = KanbanState.idle;
     _currentSkin = 'capoo';
-    _unlockedSkins = ['capoo', 'siamese', 'salary'];
+    _unlockedSkins = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'];
     await save();
     notifyListeners();
   }

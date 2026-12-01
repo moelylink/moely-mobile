@@ -119,11 +119,10 @@ class AuthService extends ChangeNotifier {
         return null;
       }
 
-      if (ts is int) {
-        final currentMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
-        if ((currentMs - ts).abs() > _authStateTtl.inMilliseconds) {
-          return null;
-        }
+      if (ts is! int) return null;
+      final currentMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+      if ((currentMs - ts).abs() > _authStateTtl.inMilliseconds) {
+        return null;
       }
 
       return (accessToken: accessToken, refreshToken: refreshToken);
@@ -163,7 +162,8 @@ class AuthService extends ChangeNotifier {
     if (navState != null) {
       final targetScreen = loggedIn ? HomeScreen() : const LoginScreen();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (loggedIn && navState.canPop()) {
+        final isHomeRoot = HomeScreen.homeKey.currentState?.mounted ?? false;
+        if (loggedIn && isHomeRoot && navState.canPop()) {
           navState.popUntil((route) => route.isFirst);
         } else {
           navState.pushAndRemoveUntil(
