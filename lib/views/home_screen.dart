@@ -13,6 +13,7 @@ import '../models/image_item.dart';
 import '../services/notice_service.dart';
 import '../services/update_service.dart';
 import '../services/url_handler_service.dart';
+import '../services/quick_actions_service.dart';
 import '../services/widget_service.dart';
 import '../services/settings_service.dart';
 import '../utils/notification_helper.dart';
@@ -165,6 +166,9 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
   @override
   void initState() {
     super.initState();
+    _currentIndex = AppSettings.instance.hasSeenOnboarding
+        ? AppSettings.instance.startupTabIndex.clamp(0, 2)
+        : 0;
     _pageController = PageController(initialPage: _currentIndex);
     _pillController = AnimationController(
       vsync: this,
@@ -173,6 +177,7 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
     _pillPositionAnimation = AlwaysStoppedAnimation<double>(_currentIndex.toDouble());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       UrlHandlerService.handlePendingUrl(context);
+      QuickActionsService.handlePendingShortcut();
       if (!AppSettings.instance.hasSeenOnboarding) {
         if (mounted) {
           _pendingStartupChecks = true;

@@ -104,12 +104,15 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     });
   }
 
-  void _triggerTemporaryAction(String action) {
+  void _triggerTemporaryAction(
+    String action, {
+    Duration duration = const Duration(seconds: 2),
+  }) {
     _temporaryActionTimer?.cancel();
     setState(() {
       _temporaryAction = action;
     });
-    _temporaryActionTimer = Timer(const Duration(seconds: 2), () {
+    _temporaryActionTimer = Timer(duration, () {
       if (mounted) {
         setState(() {
           _temporaryAction = null;
@@ -135,8 +138,123 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       }
     });
 
-    // Check and pull cloud sync on entering screen
-    KanbanService.instance.pullFromCloud();
+    // Check starter skin draw & cloud sync on entering screen
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkAndDrawStarterSkin();
+    });
+  }
+
+  Future<void> _checkAndDrawStarterSkin() async {
+    final service = KanbanService.instance;
+    if (!service.hasClaimedStarterSkin) {
+      final pickedSkinId = await service.claimStarterSkinIfNeeded();
+      if (pickedSkinId != null && mounted) {
+        _showStarterSkinDialog(pickedSkinId);
+      }
+    } else {
+      await service.pullFromCloud();
+    }
+  }
+
+  void _showStarterSkinDialog(String skinId) {
+    final skin = _skinMetadata.firstWhere(
+      (s) => s['id'] == skinId,
+      orElse: () => _skinMetadata.first,
+    );
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final size = MediaQuery.of(context).size;
+    _triggerConfetti(Offset(size.width / 2, size.height / 2), isHearts: false);
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          insetPadding: _dialogInsetPadding,
+          title: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: Colors.amber),
+              SizedBox(width: 8),
+              Text('欢迎来到萌哩小屋', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                '为你随机抽取了初始伙伴！',
+                style: TextStyle(fontSize: 13, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: 112,
+                height: 112,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.amber.shade50,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.7), width: 2),
+                ),
+                child: Image.asset(
+                  skin['thumbnail'] as String,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.pets_rounded, size: 48, color: Colors.amber),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                skin['name'] as String,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                skin['desc'] as String,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: isDark ? Colors.white70 : Colors.black54),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.purple.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.checkroom_rounded, size: 15, color: Colors.purpleAccent),
+                    SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '其他皮肤可在【衣帽间】花费 10 颗星星解锁',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.purpleAccent),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.colorScheme.primary,
+                foregroundColor: theme.colorScheme.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
+              ),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('开始陪伴之旅', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -301,8 +419,8 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
           final emoji = service.stateEmoji;
           final currentSkin = service.currentSkin;
 
-          // Night scene mode applies strictly if local time is between 19:00 and 6:00
-          final now = DateTime.now();
+          // Night scene mode applies strictly if calibrated time is between 19:00 and 6:00
+          final now = service.nowTime;
           final showNightScene = now.hour >= 19 || now.hour < 6;
 
           // Dynamic coordinates for pet and bowl in the 360x380 manor coordinate space (smaller stickers)
@@ -1012,6 +1130,10 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                           HapticFeedback.lightImpact();
                           final success = await service.feedGourmet(gourmet.id);
                           if (success && mounted) {
+                            _triggerTemporaryAction(
+                              'heart',
+                              duration: const Duration(seconds: 5),
+                            );
                             ToastHelper.show(
                               context,
                               '投喂【${gourmet.name}】成功！获得了 0.1 颗星星',
@@ -1041,10 +1163,12 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                                       width: 1.5,
                                     ),
                                   ),
-                                  child: Icon(
-                                    gourmet.icon,
-                                    color: gourmet.color,
-                                    size: 26,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(5),
+                                    child: Image.asset(
+                                      gourmet.imagePath,
+                                      fit: BoxFit.contain,
+                                    ),
                                   ),
                                 ),
                                 Positioned(
@@ -2272,6 +2396,31 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                           ),
                         ],
                       ),
+                      const Divider(height: 14),
+
+                      // Random Gourmet Box
+                      _buildShopItemTile(
+                        icon: Icons.bakery_dining_outlined,
+                        iconColor: const Color(0xFFFB7185),
+                        title: '美味零食盲盒 (随机美食 x1)',
+                        subtitle: '投喂可得 0.1 星星与 5 EXP\n持有美食: ${service.totalGourmetCount}份',
+                        actions: [
+                          _buildPurchaseButton(
+                            label: '0.2星星',
+                            enabled: service.collectedStars >= 0.2,
+                            color: Colors.amber.shade700,
+                            onPressed: () async {
+                              final gourmet = await service.buyRandomGourmetWithStars(0.2);
+                              if (gourmet != null) {
+                                setDialogState(() {});
+                                if (context.mounted) {
+                                  ToastHelper.show(context, '兑换成功，获得【${gourmet.name}】x1！', type: ToastType.success);
+                                }
+                              }
+                            },
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -2286,7 +2435,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
           },
         );
       },
-    );
+    ).then((_) => service.pushToCloud());
   }
 
   Widget _buildShopItemTile({
@@ -2874,47 +3023,48 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     );
   }
 
+  static const List<Map<String, dynamic>> _skinMetadata = [
+    {
+      'id': 'capoo',
+      'name': '猫猫虫 Capoo',
+      'cost': 10,
+      'desc': '人见人爱的猫猫虫，爱吃肉！',
+      'thumbnail': 'assets/pet/capoo/play.webp',
+    },
+    {
+      'id': 'siamese',
+      'name': '优雅暹罗猫',
+      'cost': 10,
+      'desc': '高贵优雅的糊脸小暹罗，粘人好动！',
+      'thumbnail': 'assets/pet/siamese/play.webp',
+    },
+    {
+      'id': 'salary',
+      'name': '月薪喵',
+      'cost': 10,
+      'desc': '打工人的月薪喵，疯狂赚喵粮！',
+      'thumbnail': 'assets/pet/salary/play.webp',
+    },
+    {
+      'id': 'shuitun',
+      'name': '水豚噜噜',
+      'cost': 10,
+      'desc': '情绪稳定的水豚噜噜，头顶橘子超治愈！',
+      'thumbnail': 'assets/pet/shuitun/play.webp',
+    },
+    {
+      'id': 'shengnv',
+      'name': '白圣女',
+      'cost': 10,
+      'desc': '温柔治愈的圣女塞西莉娅，软萌可爱！',
+      'thumbnail': 'assets/pet/shengnv/play.webp',
+    },
+  ];
+
   void _showDressupDialog(BuildContext context, KanbanService service) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
-    final skinList = [
-      {
-        'id': 'capoo',
-        'name': '猫猫虫 Capoo',
-        'cost': 0,
-        'desc': '人见人爱的猫猫虫，爱吃肉！',
-        'thumbnail': 'assets/pet/capoo/play.webp',
-      },
-      {
-        'id': 'siamese',
-        'name': '优雅暹罗猫',
-        'cost': 4,
-        'desc': '高贵优雅的糊脸小暹罗，粘人好动！',
-        'thumbnail': 'assets/pet/siamese/play.webp',
-      },
-      {
-        'id': 'salary',
-        'name': '月薪喵',
-        'cost': 5,
-        'desc': '打工人的月薪喵，疯狂赚喵粮！',
-        'thumbnail': 'assets/pet/salary/play.webp',
-      },
-      {
-        'id': 'shuitun',
-        'name': '水豚噜噜',
-        'cost': 0,
-        'desc': '情绪稳定的水豚噜噜，头顶橘子超治愈！',
-        'thumbnail': 'assets/pet/shuitun/play.webp',
-      },
-      {
-        'id': 'shengnv',
-        'name': '白圣女',
-        'cost': 0,
-        'desc': '温柔治愈的圣女塞西莉娅，软萌可爱！',
-        'thumbnail': 'assets/pet/shengnv/play.webp',
-      },
-    ];
+    const skinList = _skinMetadata;
 
     showDialog(
       context: context,
@@ -3086,7 +3236,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.event_available_rounded, color: Colors.green),
                     title: const Text('每日庄园签到', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    subtitle: const Text('每日首次进入庄园，可领取 100g 饲料', style: TextStyle(fontSize: 12)),
+                    subtitle: const Text('每日首次进入庄园，可领取 100g 优质饲料', style: TextStyle(fontSize: 12)),
                     trailing: canClaim
                         ? ElevatedButton(
                             style: ElevatedButton.styleFrom(
@@ -3146,7 +3296,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
           },
         );
       },
-    );
+    ).then((_) => service.pushToCloud());
   }
 }
 
@@ -3255,17 +3405,25 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
       return;
     }
 
-    final result = await widget.service.spinLuckyWheel();
-    if (result == null) return;
-
-    final targetIndex = result['index'] as int;
-    final prize = result['prize'] as Map<String, dynamic>;
-
     setState(() {
       _isSpinning = true;
       _lastPrize = null;
       _resultMessage = '大转盘飞速旋转中，好运降临中……';
     });
+
+    final result = await widget.service.spinLuckyWheel();
+    if (result == null) {
+      if (mounted) {
+        setState(() {
+          _isSpinning = false;
+          _resultMessage = '消耗 100g 饲料抽奖，好运连连！';
+        });
+      }
+      return;
+    }
+
+    final targetIndex = result['index'] as int;
+    final prize = result['prize'] as Map<String, dynamic>;
 
     // 计算旋转停止的角度
     const double sectorAngle = 2 * math.pi / 8;

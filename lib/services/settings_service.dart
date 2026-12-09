@@ -25,7 +25,7 @@ class AppSettings extends ChangeNotifier {
   String? _activeCustomFamily;
   bool _enableTranslation = true;
   String _translationLanguage = 'zh-CN';
-  String _translationEngine = 'microsoft'; // 'microsoft' or 'google'
+  String _translationEngine = 'google'; // 'google', 'microsoft' or 'reverso'
   bool _showJumpConfirmation = true;
   bool _browseInApp = true;
   String _downloadPath = '';
@@ -40,6 +40,7 @@ class AppSettings extends ChangeNotifier {
   int _pendingAuthStateAt = 0;
   int _maxCacheSizeIndex = 4; // 0: 自动, 1: 2GB, 2: 5GB, 3: 10GB, 4: 无限制
   int _autoClearDaysIndex = 4; // 0: 7天, 1: 14天, 2: 30天, 3: 90天, 4: 不清理
+  int _startupTabIndex = 0; // 0: 最新, 1: 探索, 2: 随机
 
   ThemeMode get themeMode => _themeMode;
   Color get themeColor => _themeColor;
@@ -88,6 +89,7 @@ class AppSettings extends ChangeNotifier {
   int get pendingAuthStateAt => _pendingAuthStateAt;
   int get maxCacheSizeIndex => _maxCacheSizeIndex;
   int get autoClearDaysIndex => _autoClearDaysIndex;
+  int get startupTabIndex => _startupTabIndex;
 
   /// Initialize and load settings from disk
   Future<void> init() async {
@@ -171,6 +173,12 @@ class AppSettings extends ChangeNotifier {
         if (data['autoClearDaysIndex'] != null) {
           _autoClearDaysIndex = data['autoClearDaysIndex'];
         }
+        if (data['startupTabIndex'] != null && data['startupTabIndex'] is int) {
+          final int idx = data['startupTabIndex'];
+          if (idx >= 0 && idx <= 2) {
+            _startupTabIndex = idx;
+          }
+        }
         if (data['fontMode'] != null && data['fontMode'] is int) {
           final int modeIndex = data['fontMode'];
           if (modeIndex >= 0 && modeIndex < AppFontMode.values.length) {
@@ -248,6 +256,7 @@ class AppSettings extends ChangeNotifier {
         'pendingAuthStateAt': _pendingAuthStateAt,
         'maxCacheSizeIndex': _maxCacheSizeIndex,
         'autoClearDaysIndex': _autoClearDaysIndex,
+        'startupTabIndex': _startupTabIndex,
       };
       file.writeAsStringSync(jsonEncode(data));
     } catch (_) {}
@@ -424,6 +433,14 @@ class AppSettings extends ChangeNotifier {
 
   void setAutoClearDaysIndex(int index) {
     _autoClearDaysIndex = index;
+    save();
+    notifyListeners();
+  }
+
+  void setStartupTabIndex(int index) {
+    final safeIndex = index.clamp(0, 2);
+    if (_startupTabIndex == safeIndex) return;
+    _startupTabIndex = safeIndex;
     save();
     notifyListeners();
   }

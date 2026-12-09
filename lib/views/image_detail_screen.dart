@@ -2429,6 +2429,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       engineName = '谷歌翻译';
     } else if (actualEngine == 'reverso') {
       engineName = 'Reverso 翻译';
+    } else if (actualEngine == 'mymemory') {
+      engineName = 'MyMemory 翻译';
     } else {
       engineName = '微软翻译';
     }

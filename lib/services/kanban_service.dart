@@ -21,6 +21,7 @@ class GourmetItem {
   final String name;
   final String description;
   final IconData icon;
+  final String imagePath;
   final Color color;
 
   const GourmetItem({
@@ -28,6 +29,7 @@ class GourmetItem {
     required this.name,
     required this.description,
     required this.icon,
+    required this.imagePath,
     required this.color,
   });
 }
@@ -61,6 +63,7 @@ class KanbanService extends ChangeNotifier {
       name: '香酥小鱼干',
       description: '萌哩最爱的小鱼干，香脆爽口',
       icon: Icons.set_meal_rounded,
+      imagePath: 'assets/gourmet/fish.png',
       color: Color(0xFF38BDF8),
     ),
     GourmetItem(
@@ -68,6 +71,7 @@ class KanbanService extends ChangeNotifier {
       name: '焦糖布丁',
       description: 'Q弹嫩滑，奶香浓郁的小甜点',
       icon: Icons.bakery_dining_rounded,
+      imagePath: 'assets/gourmet/pudding.png',
       color: Color(0xFFFBBF24),
     ),
     GourmetItem(
@@ -75,6 +79,7 @@ class KanbanService extends ChangeNotifier {
       name: '草莓小蛋糕',
       description: '松软香甜的草莓夹心蛋糕',
       icon: Icons.cake_rounded,
+      imagePath: 'assets/gourmet/cake.png',
       color: Color(0xFFF43F5E),
     ),
     GourmetItem(
@@ -82,6 +87,7 @@ class KanbanService extends ChangeNotifier {
       name: '萌哩小汉堡',
       description: '肉饼厚实多汁的美味汉堡',
       icon: Icons.lunch_dining_rounded,
+      imagePath: 'assets/gourmet/burger.png',
       color: Color(0xFFF97316),
     ),
     GourmetItem(
@@ -89,6 +95,7 @@ class KanbanService extends ChangeNotifier {
       name: '三文鱼手握',
       description: '鲜美肥嫩的日料手握寿司',
       icon: Icons.dinner_dining_rounded,
+      imagePath: 'assets/gourmet/sushi.png',
       color: Color(0xFFFB7185),
     ),
     GourmetItem(
@@ -96,6 +103,7 @@ class KanbanService extends ChangeNotifier {
       name: '奶油曲奇饼',
       description: '酥香可口的手工黄油曲奇',
       icon: Icons.cookie_rounded,
+      imagePath: 'assets/gourmet/cookie.png',
       color: Color(0xFFA16207),
     ),
   ];
@@ -108,18 +116,37 @@ class KanbanService extends ChangeNotifier {
   String _lastClaimDate = '';
   DateTime? _eatingEndTime;
   DateTime? _stateStartTime;
+  DateTime? _lastLocalUpdatedAt;
+  DateTime? _lastCloudPullAt;
   Timer? _eatingTimer;
+  Timer? _cloudSyncTimer;
+  static const Duration _cloudSyncDelay = Duration(minutes: 2);
   Duration _serverTimeOffset = Duration.zero;
   bool _isSyncingWithCloud = false;
+  bool _isCloudDirty = false;
+
+  void _markCloudDirty() {
+    _isCloudDirty = true;
+    if (_cloudSyncTimer == null || !_cloudSyncTimer!.isActive) {
+      _cloudSyncTimer = Timer(_cloudSyncDelay, () {
+        pushToCloud();
+      });
+    }
+  }
 
   /// Get true current DateTime calibrated with cloud UTC time when available
   DateTime get nowTime => DateTime.now().add(_serverTimeOffset);
 
+  static const List<String> allSkins = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'];
+  static const double skinUnlockCost = 10.0;
+
   String _currentSkin = 'capoo';
-  List<String> _unlockedSkins = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'];
+  List<String> _unlockedSkins = ['capoo'];
+  bool _hasClaimedStarterSkin = false;
 
   String get currentSkin => _currentSkin;
   List<String> get unlockedSkins => _unlockedSkins;
+  bool get hasClaimedStarterSkin => _hasClaimedStarterSkin;
 
   KanbanState get currentState => _currentState;
   int get dailyTouches => _dailyTouches;
@@ -244,14 +271,22 @@ class KanbanService extends ChangeNotifier {
         if (data['stateStartTime'] != null) {
           _stateStartTime = DateTime.tryParse(data['stateStartTime'] as String);
         }
+        if (data['lastLocalUpdatedAt'] != null) {
+          _lastLocalUpdatedAt = DateTime.tryParse(data['lastLocalUpdatedAt'] as String);
+        }
+        if (data['isCloudDirty'] != null) {
+          _isCloudDirty = data['isCloudDirty'] as bool;
+        }
         if (data['currentSkin'] != null) {
           final loadedSkin = data['currentSkin'] as String;
-          _currentSkin = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'].contains(loadedSkin) ? loadedSkin : 'capoo';
+          _currentSkin = allSkins.contains(loadedSkin) ? loadedSkin : 'capoo';
         }
         if (data['unlockedSkins'] != null) {
           final loadedSkins = (data['unlockedSkins'] as List<dynamic>).map((e) => e.toString()).toList();
           _unlockedSkins = loadedSkins.isNotEmpty ? loadedSkins : ['capoo'];
         }
+        // 旧版用户已有存档但无此字段时，视为已领取初始皮肤，避免覆盖原有皮肤
+        _hasClaimedStarterSkin = (data['hasClaimedStarterSkin'] as bool?) ?? true;
         if (data['gourmetInventory'] != null && data['gourmetInventory'] is Map) {
           _gourmetInventory = (data['gourmetInventory'] as Map).map(
             (k, v) => MapEntry(k.toString(), (v as num).toInt()),
@@ -259,8 +294,8 @@ class KanbanService extends ChangeNotifier {
         }
       }
 
-      // Sync cloud UTC time asynchronously
-      syncCloudTime().then((_) => checkProgress());
+      // Sync cloud UTC time before running offline catch-up checks (2s timeout per source)
+      await syncCloudTime();
 
       // Check if we need to reset daily touches
       final todayStr = nowTime.toIso8601String().substring(0, 10);
@@ -305,6 +340,7 @@ class KanbanService extends ChangeNotifier {
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);
       }
+      _lastLocalUpdatedAt = DateTime.now().toUtc();
       final file = File('${dir.path}/kanban_settings.json');
       final data = {
         'currentState': _currentState.index,
@@ -323,11 +359,14 @@ class KanbanService extends ChangeNotifier {
         'lastClaimDate': _lastClaimDate,
         'eatingEndTime': _eatingEndTime?.toIso8601String(),
         'stateStartTime': _stateStartTime?.toIso8601String(),
+        'lastLocalUpdatedAt': _lastLocalUpdatedAt?.toIso8601String(),
+        'isCloudDirty': _isCloudDirty,
         'currentSkin': _currentSkin,
         'unlockedSkins': _unlockedSkins,
+        'hasClaimedStarterSkin': _hasClaimedStarterSkin,
         'gourmetInventory': _gourmetInventory,
       };
-      file.writeAsStringSync(jsonEncode(data));
+      await file.writeAsString(jsonEncode(data));
 
       // Sync to Native Android SharedPreferences for Widget
       await _syncToNativeWidget();
@@ -390,14 +429,20 @@ class KanbanService extends ChangeNotifier {
 
     _dailyTouches++;
 
-    // 测试模式：每次摸头均可获得经验，便于测试升级成长逻辑
-    final randomExp = math.Random().nextInt(2) + 1;
-    _dailyTouchExp += randomExp;
-    _exp += randomExp;
+    // 每日摸头最多可获得 10 点经验值
+    if (_dailyTouchExp < 10) {
+      final randomExp = math.Random().nextInt(2) + 1;
+      final gainedExp = math.min(randomExp, 10 - _dailyTouchExp);
+      _dailyTouchExp += gainedExp;
+      _exp += gainedExp;
+      _markCloudDirty();
 
-    _checkLevelUp();
-    if (!_currentBubbleText.startsWith('萌哩升级啦')) {
-      _currentBubbleText += '（成长值 +$randomExp，摸头总计经验 $_dailyTouchExp）';
+      final leveledUp = _checkLevelUp();
+      if (!leveledUp) {
+        _currentBubbleText += '（成长值 +$gainedExp，今日 $_dailyTouchExp/10）';
+      }
+    } else {
+      _currentBubbleText += '（今日摸头经验已达上限 10/10）';
     }
 
     await save();
@@ -523,14 +568,15 @@ class KanbanService extends ChangeNotifier {
       DateTime sleepEndTime = now;
       bool shouldWakeUp = false;
 
-      // 检查当前是否已过早晨醒来时间（即不在睡眠时间窗口内）
-      if (!isSleepTime) {
+      // 计算入睡后的第一个早上 06:00 醒来时间点，避免跨天离线连续按睡眠结算
+      final start = _stateStartTime!;
+      final nextMorningWakeUp = start.hour < sleepEndHour
+          ? DateTime(start.year, start.month, start.day, sleepEndHour)
+          : DateTime(start.year, start.month, start.day, sleepEndHour).add(const Duration(days: 1));
+
+      if (!now.isBefore(nextMorningWakeUp)) {
         shouldWakeUp = true;
-        // 计算早晨自动醒来的具体时间点 (当天 06:00)
-        final morningWakeUp = DateTime(now.year, now.month, now.day, sleepEndHour);
-        if (_stateStartTime!.isBefore(morningWakeUp) && now.isAfter(morningWakeUp)) {
-          sleepEndTime = morningWakeUp;
-        }
+        sleepEndTime = nextMorningWakeUp;
       }
 
       final sleepDuration = math.min(sleepEndTime.difference(_stateStartTime!).inSeconds, 86400);
@@ -567,6 +613,7 @@ class KanbanService extends ChangeNotifier {
     }
 
     if (stateChanged) {
+      _markCloudDirty();
       save();
       notifyListeners();
     }
@@ -634,17 +681,27 @@ class KanbanService extends ChangeNotifier {
     }
     _feedStock += 100;
     _lastClaimDate = todayStr;
-    _currentBubbleText = '签到成功！领取了 100g 优质饲料。';
+    final bonusGourmet = allGourmets[math.Random().nextInt(allGourmets.length)];
+    _gourmetInventory[bonusGourmet.id] = (_gourmetInventory[bonusGourmet.id] ?? 0) + 1;
+    _currentBubbleText = '签到成功！领取了 100g 优质饲料与【${bonusGourmet.name}】x1！';
+    _markCloudDirty();
     await save();
     notifyListeners();
 
-    // Instant sync to cloud
-    _syncClaimToCloud(todayStr);
+    // 精确同步时机：签到时
+    pushToCloud();
     return true;
   }
 
   /// Feed gourmet to mascot (投喂美食，扣除1份指定美食，立即获得 0.1 颗庄园星星)
   Future<bool> feedGourmet(String gourmetId) async {
+    checkProgress();
+    if (_currentState == KanbanState.sleeping) {
+      _currentBubbleText = '萌哩正在熟睡中，等醒来再投喂美食吧~';
+      notifyListeners();
+      return false;
+    }
+
     final currentCount = _gourmetInventory[gourmetId] ?? 0;
     if (currentCount <= 0) {
       _currentBubbleText = '该美食已经吃完了，快去获取更多吧~';
@@ -658,26 +715,44 @@ class KanbanService extends ChangeNotifier {
 
     // 增加 5 点成长经验
     _exp += 5;
-    if (_exp >= expToNextLevel) {
-      _level += 1;
-      _exp -= expToNextLevel;
-    }
+    final leveledUp = _checkLevelUp();
 
     final gourmet = allGourmets.firstWhere(
       (g) => g.id == gourmetId,
       orElse: () => allGourmets.first,
     );
-    _currentBubbleText = '嗷呜！萌哩超喜欢吃【${gourmet.name}】！立即收获了 0.1 颗星星 ⭐';
+    if (!leveledUp) {
+      _currentBubbleText = '嗷呜！萌哩超喜欢吃【${gourmet.name}】！立即收获了 0.1 颗星星 ⭐';
+    }
 
+    _markCloudDirty();
     await save();
     notifyListeners();
     return true;
+  }
+
+  /// Buy a random gourmet box with stars
+  Future<GourmetItem?> buyRandomGourmetWithStars(double starsCost) async {
+    if (_collectedStars < starsCost) {
+      _currentBubbleText = '星星不足，无法兑换美味零食噢~';
+      notifyListeners();
+      return null;
+    }
+    _collectedStars = double.parse((_collectedStars - starsCost).toStringAsFixed(1));
+    final gourmet = allGourmets[math.Random().nextInt(allGourmets.length)];
+    _gourmetInventory[gourmet.id] = (_gourmetInventory[gourmet.id] ?? 0) + 1;
+    _currentBubbleText = '消耗 ${starsCost.toStringAsFixed(1)} 颗星星兑换了【${gourmet.name}】x1！';
+    _markCloudDirty();
+    await save();
+    notifyListeners();
+    return gourmet;
   }
 
   /// Add gourmet items to inventory
   Future<void> addGourmet(String gourmetId, int amount) async {
     final current = _gourmetInventory[gourmetId] ?? 0;
     _gourmetInventory[gourmetId] = current + amount;
+    _markCloudDirty();
     await save();
     notifyListeners();
   }
@@ -704,9 +779,12 @@ class KanbanService extends ChangeNotifier {
     _stateStartTime = nowTime;
     _currentBubbleText = '大口大口吃饲料中……预计要吃 1 小时哦，嚼嚼嚼！';
 
+    _markCloudDirty();
     _startEatingTimer(duration);
     await save();
     notifyListeners();
+    // 精确同步时机：喂食时
+    pushToCloud();
     return true;
   }
 
@@ -714,6 +792,7 @@ class KanbanService extends ChangeNotifier {
   Future<void> earnFeed(int amount, String reason) async {
     _feedStock += amount;
     _currentBubbleText = '完成任务【$reason】：收获了 ${amount}g 饲料！';
+    _markCloudDirty();
     await save();
     notifyListeners();
   }
@@ -736,14 +815,17 @@ class KanbanService extends ChangeNotifier {
     final expReward = wasDoubleFeed ? 20 : 10;
     _exp += expReward;
 
-    _checkLevelUp();
-    if (_currentState == KanbanState.idle && !_currentBubbleText.contains('升级啦')) {
+    final leveledUp = _checkLevelUp();
+    if (!leveledUp) {
       _currentBubbleText = wasDoubleFeed
           ? '呼，双倍大餐吃得太满足啦！经验值 +20，当前 LV $_level ($_exp/100)'
           : '呼，吃饱啦！经验值 +10，当前 LV $_level ($_exp/100)';
     }
+    _markCloudDirty();
     save();
     notifyListeners();
+    // 精确同步时机：吃完时
+    pushToCloud();
   }
 
   /// 使用加速卡，立即完成 1 小时的事情（干饭、学习或睡觉）
@@ -784,14 +866,19 @@ class KanbanService extends ChangeNotifier {
       // 学习加速 1 小时
       _stateStartTime = (_stateStartTime ?? nowTime).subtract(const Duration(hours: 1));
       checkProgress();
-      _currentBubbleText = '使用了加速卡！刻苦攻读推进了 1 个小时，学业大丰收！';
+      if (_currentState == KanbanState.studying) {
+        _currentBubbleText = '使用了加速卡！刻苦攻读推进了 1 个小时，学业大丰收！';
+      }
     } else if (_currentState == KanbanState.sleeping) {
       // 睡觉加速 1 小时
       _stateStartTime = (_stateStartTime ?? nowTime).subtract(const Duration(hours: 1));
       checkProgress();
-      _currentBubbleText = '使用了加速卡！萌哩在甜美梦乡中睡足了 1 小时，精力充沛！';
+      if (_currentState == KanbanState.sleeping) {
+        _currentBubbleText = '使用了加速卡！萌哩在甜美梦乡中睡足了 1 小时，精力充沛！';
+      }
     }
 
+    _markCloudDirty();
     await save();
     notifyListeners();
     return true;
@@ -820,9 +907,12 @@ class KanbanService extends ChangeNotifier {
       _eatingEndTime = nowTime.add(duration);
       _stateStartTime = nowTime;
       _currentBubbleText = '使用了加饭卡！饭碗装了 200g 双倍大餐，预计吃 2 小时，吃完经验翻倍！';
+      _markCloudDirty();
       _startEatingTimer(duration);
       await save();
       notifyListeners();
+      // 精确同步时机：喂食时（双倍开饭）
+      pushToCloud();
       return true;
     } else if (_currentState == KanbanState.eating) {
       if (_currentBowlFeed >= 200) {
@@ -841,10 +931,13 @@ class KanbanService extends ChangeNotifier {
       _currentBowlFeed = 200;
       _eatingEndTime = (_eatingEndTime ?? nowTime).add(const Duration(hours: 1));
       final remaining = _eatingEndTime!.difference(nowTime);
+      _markCloudDirty();
       _startEatingTimer(remaining);
       _currentBubbleText = '使用了加饭卡！向饭碗追加了 100g 饲料，升级为 200g 双倍大餐！';
       await save();
       notifyListeners();
+      // 精确同步时机：喂食时（加饭追加）
+      pushToCloud();
       return true;
     } else {
       _currentBubbleText = '萌哩正在忙别的事情，等回到空闲或干饭时再使用加饭卡吧~';
@@ -853,7 +946,7 @@ class KanbanService extends ChangeNotifier {
     }
   }
 
-  void _checkLevelUp() {
+  bool _checkLevelUp() {
     bool leveledUp = false;
     while (_exp >= expToNextLevel) {
       _exp -= expToNextLevel;
@@ -862,9 +955,8 @@ class KanbanService extends ChangeNotifier {
     }
     if (leveledUp) {
       _currentBubbleText = '萌哩升级啦！升级到 LV $_level！学习/工作速度提升至 ${((speedMultiplier - 1.0) * 100).toInt()}%！';
-    } else if (_currentState == KanbanState.eating) {
-      _currentBubbleText = '呼，吃饱啦！当前 LV $_level ($_exp/100)';
     }
+    return leveledUp;
   }
 
   /// Reset manor & stats (for debugging)
@@ -883,10 +975,34 @@ class KanbanService extends ChangeNotifier {
     _stateStartTime = DateTime.now();
     _eatingTimer?.cancel();
     _currentState = KanbanState.idle;
-    _currentSkin = 'capoo';
-    _unlockedSkins = ['capoo', 'siamese', 'salary', 'shuitun', 'shengnv'];
+    final starterSkin = allSkins[math.Random().nextInt(allSkins.length)];
+    _currentSkin = starterSkin;
+    _unlockedSkins = [starterSkin];
+    _hasClaimedStarterSkin = true;
     await save();
     notifyListeners();
+  }
+
+  /// 新用户首次进入萌哩小屋时，随机抽取 1 个初始皮肤
+  Future<String?> claimStarterSkinIfNeeded() async {
+    if (_hasClaimedStarterSkin) return null;
+
+    if (AuthService.instance.isLoggedIn) {
+      await pullFromCloud();
+      if (_hasClaimedStarterSkin) return null;
+    }
+
+    final pickedSkin = allSkins[math.Random().nextInt(allSkins.length)];
+    _currentSkin = pickedSkin;
+    _unlockedSkins = [pickedSkin];
+    _hasClaimedStarterSkin = true;
+    _markCloudDirty();
+    _currentBubbleText = '初次见面！我是你的专属萌哩伙伴，以后请多关照呀~';
+
+    await save();
+    notifyListeners();
+    pushToCloud();
+    return pickedSkin;
   }
 
   /// Buy speed card with stars
@@ -900,9 +1016,9 @@ class KanbanService extends ChangeNotifier {
     _collectedStars = double.parse(_collectedStars.toStringAsFixed(1));
     _speedCardCount += count;
     _currentBubbleText = '成功消耗 ${starsCost.toStringAsFixed(1)} 颗星星兑换了 $count 张加速卡！';
+    _markCloudDirty();
     await save();
     notifyListeners();
-    _syncShopPurchaseToCloud();
     return true;
   }
 
@@ -917,9 +1033,9 @@ class KanbanService extends ChangeNotifier {
     _collectedStars = double.parse(_collectedStars.toStringAsFixed(1));
     _doubleFeedCardCount += count;
     _currentBubbleText = '成功消耗 ${starsCost.toStringAsFixed(1)} 颗星星兑换了 $count 张加饭卡！';
+    _markCloudDirty();
     await save();
     notifyListeners();
-    _syncShopPurchaseToCloud();
     return true;
   }
 
@@ -934,9 +1050,9 @@ class KanbanService extends ChangeNotifier {
     _collectedStars = double.parse(_collectedStars.toStringAsFixed(1));
     _feedStock += amount;
     _currentBubbleText = '成功消耗 ${starsCost.toStringAsFixed(1)} 颗星星兑换了 ${amount}g 饲料！';
+    _markCloudDirty();
     await save();
     notifyListeners();
-    _syncShopPurchaseToCloud();
     return true;
   }
 
@@ -954,9 +1070,11 @@ class KanbanService extends ChangeNotifier {
     _collectedStars = double.parse(_collectedStars.toStringAsFixed(1));
     _unlockedSkins.add(skinId);
     _currentBubbleText = '解锁成功！快给萌哩换上新装扮吧！';
+    _markCloudDirty();
     await save();
     notifyListeners();
-    _syncUnlockSkinToCloud(skinId);
+    // 精确同步时机：解锁皮肤时
+    pushToCloud();
     return true;
   }
 
@@ -967,9 +1085,11 @@ class KanbanService extends ChangeNotifier {
     }
     _currentSkin = skinId;
     _currentBubbleText = '换装成功！你看我好看吗？';
+    _markCloudDirty();
     await save();
     notifyListeners();
-    _syncSelectSkinToCloud(skinId);
+    // 精确同步时机：切换皮肤时
+    pushToCloud();
     return true;
   }
 
@@ -994,6 +1114,7 @@ class KanbanService extends ChangeNotifier {
     }
 
     _feedStock -= 100;
+    _markCloudDirty();
     await save();
     notifyListeners();
 
@@ -1056,6 +1177,7 @@ class KanbanService extends ChangeNotifier {
         break;
     }
 
+    _markCloudDirty();
     await save();
     notifyListeners();
   }
@@ -1078,13 +1200,18 @@ class KanbanService extends ChangeNotifier {
 
   void _onAuthStatusChanged() {
     if (AuthService.instance.isLoggedIn) {
-      pullFromCloud();
+      pullFromCloud(force: true);
     }
   }
 
   /// Pull manor data from Supabase and safely merge with local cache
-  Future<void> pullFromCloud() async {
+  Future<void> pullFromCloud({bool force = false}) async {
     if (_isSyncingWithCloud) return;
+    if (!force &&
+        _lastCloudPullAt != null &&
+        DateTime.now().difference(_lastCloudPullAt!) < const Duration(seconds: 30)) {
+      return;
+    }
     final userId = AuthService.instance.userId;
     if (userId.isEmpty) return;
 
@@ -1097,6 +1224,10 @@ class KanbanService extends ChangeNotifier {
           .maybeSingle();
 
       if (response == null) {
+        if (!_hasClaimedStarterSkin) {
+          // 新用户尚未首次进入小屋抽取初始皮肤，暂不向云端写入默认占位皮肤
+          return;
+        }
         // Cloud record doesn't exist yet: initialize it with current local baseline
         await _supabase.from('user_manor').insert({
           'user_id': userId,
@@ -1108,6 +1239,7 @@ class KanbanService extends ChangeNotifier {
           'exp': _exp,
           'current_skin': _currentSkin,
           'unlocked_skins': _unlockedSkins,
+          'gourmet_inventory': _gourmetInventory,
           'last_claim_date': _lastClaimDate,
         });
         debugPrint('[KanbanService] Initialized user_manor cloud record for $userId');
@@ -1122,18 +1254,37 @@ class KanbanService extends ChangeNotifier {
         final cloudSkin = (response['current_skin'] as String?) ?? 'capoo';
         final cloudClaimDate = (response['last_claim_date'] as String?) ?? '';
         
-        List<String> cloudUnlockedSkins = ['capoo'];
+        List<String> cloudUnlockedSkins = [cloudSkin];
         if (response['unlocked_skins'] != null) {
-          cloudUnlockedSkins = (response['unlocked_skins'] as List<dynamic>).map((e) => e.toString()).toList();
+          final parsed = (response['unlocked_skins'] as List<dynamic>).map((e) => e.toString()).toList();
+          if (parsed.isNotEmpty) {
+            cloudUnlockedSkins = parsed;
+          }
         }
 
-        // Merge policy: union unlocked skins, take max progression/assets
-        final mergedSkins = {..._unlockedSkins, ...cloudUnlockedSkins}.toList();
-        _unlockedSkins = mergedSkins;
-        _collectedStars = math.max(_collectedStars, cloudStars);
-        _feedStock = math.max(_feedStock, cloudFeed);
-        _speedCardCount = math.max(_speedCardCount, cloudSpeedCards);
-        _doubleFeedCardCount = math.max(_doubleFeedCardCount, cloudDoubleCards);
+        // 若本地尚未抽取初始皮肤，直接采用云端已解锁皮肤，避免混入本地占位皮肤
+        if (!_hasClaimedStarterSkin) {
+          _unlockedSkins = cloudUnlockedSkins;
+        } else {
+          _unlockedSkins = {..._unlockedSkins, ...cloudUnlockedSkins}.toList();
+        }
+
+        final cloudUpdatedStr = response['updated_at'] as String?;
+        final cloudUpdatedAt = cloudUpdatedStr != null ? DateTime.tryParse(cloudUpdatedStr)?.toUtc() : null;
+        final useCloudResources = _lastLocalUpdatedAt == null ||
+            (cloudUpdatedAt != null && cloudUpdatedAt.isAfter(_lastLocalUpdatedAt!));
+
+        if (useCloudResources) {
+          _collectedStars = cloudStars;
+          _feedStock = cloudFeed;
+          _speedCardCount = cloudSpeedCards;
+          _doubleFeedCardCount = cloudDoubleCards;
+          if (response['gourmet_inventory'] is Map) {
+            _gourmetInventory = (response['gourmet_inventory'] as Map).map(
+              (k, v) => MapEntry(k.toString(), (v as num).toInt()),
+            );
+          }
+        }
 
         if (cloudLevel > _level || (cloudLevel == _level && cloudExp > _exp)) {
           _level = cloudLevel;
@@ -1143,6 +1294,7 @@ class KanbanService extends ChangeNotifier {
         if (cloudSkin.isNotEmpty && _unlockedSkins.contains(cloudSkin)) {
           _currentSkin = cloudSkin;
         }
+        _hasClaimedStarterSkin = true;
 
         // If claimed today in cloud, respect it locally
         final todayStr = nowTime.toIso8601String().substring(0, 10);
@@ -1152,8 +1304,13 @@ class KanbanService extends ChangeNotifier {
 
         await save();
         notifyListeners();
-        debugPrint('[KanbanService] Synced and merged manor data from cloud.');
+        if (!useCloudResources || _unlockedSkins.length > cloudUnlockedSkins.length) {
+          _markCloudDirty();
+          pushToCloud();
+        }
+        debugPrint('[KanbanService] Synced and merged manor data from cloud (useCloudResources=$useCloudResources).');
       }
+      _lastCloudPullAt = DateTime.now();
     } catch (e) {
       debugPrint('[KanbanService] Cloud pull skipped or failed (graceful degradation): $e');
     } finally {
@@ -1161,8 +1318,11 @@ class KanbanService extends ChangeNotifier {
     }
   }
 
-  /// Push current local snapshot to cloud (called on backgrounding or closing)
-  Future<void> pushToCloud() async {
+  /// Push current local snapshot to cloud (skipped automatically when nothing changed unless force=true)
+  Future<void> pushToCloud({bool force = false}) async {
+    if (!force && !_isCloudDirty) return;
+    _cloudSyncTimer?.cancel();
+    _cloudSyncTimer = null;
     final userId = AuthService.instance.userId;
     if (userId.isEmpty) return;
 
@@ -1177,87 +1337,24 @@ class KanbanService extends ChangeNotifier {
         'exp': _exp,
         'current_skin': _currentSkin,
         'unlocked_skins': _unlockedSkins,
+        'gourmet_inventory': _gourmetInventory,
         'last_claim_date': _lastClaimDate,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
+      _isCloudDirty = false;
+      await save();
       debugPrint('[KanbanService] Snapshot pushed to user_manor successfully.');
     } catch (e) {
+      // 推送失败时保留脏标记并安排 2 分钟后重试
+      _markCloudDirty();
       debugPrint('[KanbanService] Cloud push failed (graceful degradation): $e');
-    }
-  }
-
-  /// Instant sync for daily claim
-  Future<void> _syncClaimToCloud(String todayStr) async {
-    final userId = AuthService.instance.userId;
-    if (userId.isEmpty) return;
-
-    try {
-      await _supabase.from('user_manor').upsert({
-        'user_id': userId,
-        'last_claim_date': todayStr,
-        'feed_stock': _feedStock,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    } catch (e) {
-      debugPrint('[KanbanService] Failed to sync daily claim to cloud: $e');
-    }
-  }
-
-  /// Instant sync for unlocking skin
-  Future<void> _syncUnlockSkinToCloud(String skinId) async {
-    final userId = AuthService.instance.userId;
-    if (userId.isEmpty) return;
-
-    try {
-      await _supabase.from('user_manor').upsert({
-        'user_id': userId,
-        'unlocked_skins': _unlockedSkins,
-        'collected_stars': _collectedStars,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    } catch (e) {
-      debugPrint('[KanbanService] Failed to sync skin unlock to cloud: $e');
-    }
-  }
-
-  /// Instant sync for changing skin
-  Future<void> _syncSelectSkinToCloud(String skinId) async {
-    final userId = AuthService.instance.userId;
-    if (userId.isEmpty) return;
-
-    try {
-      await _supabase.from('user_manor').upsert({
-        'user_id': userId,
-        'current_skin': skinId,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    } catch (e) {
-      debugPrint('[KanbanService] Failed to sync skin selection to cloud: $e');
-    }
-  }
-
-  /// Instant sync for shop purchases
-  Future<void> _syncShopPurchaseToCloud() async {
-    final userId = AuthService.instance.userId;
-    if (userId.isEmpty) return;
-
-    try {
-      await _supabase.from('user_manor').upsert({
-        'user_id': userId,
-        'collected_stars': _collectedStars,
-        'feed_stock': _feedStock,
-        'speed_card_count': _speedCardCount,
-        'double_feed_card_count': _doubleFeedCardCount,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    } catch (e) {
-      debugPrint('[KanbanService] Failed to sync shop purchase to cloud: $e');
     }
   }
 
   @override
   void dispose() {
     _eatingTimer?.cancel();
+    _cloudSyncTimer?.cancel();
     AuthService.instance.removeListener(_onAuthStatusChanged);
     super.dispose();
   }

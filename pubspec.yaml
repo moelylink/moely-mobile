@@ -58,6 +58,7 @@ dependencies:
   firebase_crashlytics: ^6.1.0
   crypto: ^3.0.7
   pointycastle: ^4.0.0
+  quick_actions: ^1.1.1
 
 dependency_overrides:
   path_provider_android: <2.3.0
@@ -98,6 +99,7 @@ flutter:
     - assets/pet/shengnv/
     - assets/manor_house.png
     - assets/moely_loader.json
+    - assets/gourmet/
 
   fonts:
     - family: NotoSansSC

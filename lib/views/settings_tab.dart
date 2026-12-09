@@ -377,70 +377,17 @@ class _SettingsTabState extends State<SettingsTab>
           fontFamilyFallback: const ['sans-serif'],
         ),
       ),
-      trailing: Opacity(
-        opacity: isEnabled ? 1.0 : 0.5,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: isEnabled
-                ? theme.colorScheme.primary.withValues(alpha: 0.08)
-                : theme.colorScheme.onSurface.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButton<String>(
-            value: AppSettings.instance.translationEngine,
-            underline: const SizedBox(),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
-            style: TextStyle(
-              color: isEnabled
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurface.withValues(alpha: 0.38),
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-              fontFamily: AppSettings.instance.currentFontFamily,
-              fontFamilyFallback: const ['sans-serif'],
-            ),
-            items: [
-              DropdownMenuItem(
-                value: 'microsoft',
-                child: Text(
-                  ' Microsoft ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'google',
-                child: Text(
-                  ' Google ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'reverso',
-                child: Text(
-                  ' Reverso ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-            ],
-            onChanged: isEnabled
-                ? (engine) {
-                    if (engine != null) {
-                      AppSettings.instance.setTranslationEngine(engine);
-                    }
-                  }
-                : null,
-          ),
-        ),
+      trailing: _buildCompactSelector<String>(
+        theme: theme,
+        value: AppSettings.instance.translationEngine,
+        enabled: isEnabled,
+        options: const [
+          (value: 'microsoft', label: 'Microsoft'),
+          (value: 'google', label: 'Google'),
+          (value: 'reverso', label: 'Reverso'),
+          (value: 'mymemory', label: 'MyMemory'),
+        ],
+        onSelected: (engine) => AppSettings.instance.setTranslationEngine(engine),
       ),
     );
   }
@@ -478,90 +425,18 @@ class _SettingsTabState extends State<SettingsTab>
           fontFamilyFallback: const ['sans-serif'],
         ),
       ),
-      trailing: Opacity(
-        opacity: isEnabled ? 1.0 : 0.5,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: isEnabled
-                ? theme.colorScheme.primary.withValues(alpha: 0.08)
-                : theme.colorScheme.onSurface.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButton<String>(
-            value: AppSettings.instance.translationLanguage,
-            underline: const SizedBox(),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
-            style: TextStyle(
-              color: isEnabled
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurface.withValues(alpha: 0.38),
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-              fontFamily: AppSettings.instance.currentFontFamily,
-              fontFamilyFallback: const ['sans-serif'],
-            ),
-            items: [
-              DropdownMenuItem(
-                value: 'zh-CN',
-                child: Text(
-                  ' 简体中文 ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'zh-TW',
-                child: Text(
-                  ' 繁体中文 ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'en',
-                child: Text(
-                  ' English ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'ja',
-                child: Text(
-                  ' 日本語 ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'ko',
-                child: Text(
-                  ' 한국어 ',
-                  style: TextStyle(
-                    fontFamily: AppSettings.instance.currentFontFamily,
-                    fontFamilyFallback: const ['sans-serif'],
-                  ),
-                ),
-              ),
-            ],
-            onChanged: isEnabled
-                ? (lang) {
-                    if (lang != null) {
-                      AppSettings.instance.setTranslationLanguage(lang);
-                    }
-                  }
-                : null,
-          ),
-        ),
+      trailing: _buildCompactSelector<String>(
+        theme: theme,
+        value: AppSettings.instance.translationLanguage,
+        enabled: isEnabled,
+        options: const [
+          (value: 'zh-CN', label: '简体中文'),
+          (value: 'zh-TW', label: '繁体中文'),
+          (value: 'en', label: 'English'),
+          (value: 'ja', label: '日本語'),
+          (value: 'ko', label: '한국어'),
+        ],
+        onSelected: (lang) => AppSettings.instance.setTranslationLanguage(lang),
       ),
     );
   }
@@ -848,6 +723,38 @@ class _SettingsTabState extends State<SettingsTab>
                 ),
                 child: Column(
                   children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                      leading: Icon(
+                        Icons.home_rounded,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                      title: const Text(
+                        '启动时打开',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '设置应用启动后默认显示的首页',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: _buildCompactSelector<int>(
+                        theme: theme,
+                        value: AppSettings.instance.startupTabIndex,
+                        options: const [
+                          (value: 0, label: '最新'),
+                          (value: 1, label: '探索'),
+                          (value: 2, label: '随机'),
+                        ],
+                        onSelected: (tabIndex) =>
+                            AppSettings.instance.setStartupTabIndex(tabIndex),
+                      ),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.all_inclusive_rounded,
@@ -862,7 +769,7 @@ class _SettingsTabState extends State<SettingsTab>
                       theme: theme,
                       icon: Icons.grid_view_rounded,
                       title: '瀑布流显示图片信息',
-                      subtitle: '关闭后瀑布流不再显示ID和画师等图片信息',
+                      subtitle: '关闭后瀑布流隐藏ID和画师信息',
                       value: AppSettings.instance.showGridImageInfo,
                       onChanged: (val) =>
                           AppSettings.instance.setShowGridImageInfo(val),
@@ -911,6 +818,7 @@ class _SettingsTabState extends State<SettingsTab>
                 child: Column(
                   children: [
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                       leading: Icon(
                         Icons.info_outline_rounded,
                         color: theme.colorScheme.onSurface.withValues(
@@ -1216,7 +1124,97 @@ class _SettingsTabState extends State<SettingsTab>
     );
   }
 
-  /// 构建紧凑型开关设置项，使用实际布局尺寸包裹缩放后的 Switch 以消除左侧多余空白。
+  /// 构建紧凑型下拉选择器（统一复用画师库 PopupMenuButton 实现方式）。
+  Widget _buildCompactSelector<T>({
+    required ThemeData theme,
+    required T value,
+    required List<({T value, String label})> options,
+    required ValueChanged<T> onSelected,
+    bool enabled = true,
+  }) {
+    final activeLabel = options
+        .firstWhere((opt) => opt.value == value, orElse: () => options.first)
+        .label;
+    final fgColor = enabled
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurface.withValues(alpha: 0.38);
+
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.5,
+      child: PopupMenuButton<T>(
+        enabled: enabled,
+        initialValue: value,
+        onSelected: onSelected,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        itemBuilder: (context) {
+          return options.map((opt) {
+            final isSelected = opt.value == value;
+            return PopupMenuItem<T>(
+              value: opt.value,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Expanded(
+                    child: Text(
+                      opt.label,
+                      style: TextStyle(
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected ? theme.colorScheme.primary : null,
+                        fontFamily: AppSettings.instance.currentFontFamily,
+                        fontFamilyFallback: const ['sans-serif'],
+                      ),
+                    ),
+                  ),
+                  if (isSelected) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.check_rounded,
+                      size: 16,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }).toList();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: enabled
+                ? theme.colorScheme.primary.withValues(alpha: 0.08)
+                : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                activeLabel,
+                style: TextStyle(
+                  color: fgColor,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                  fontFamily: AppSettings.instance.currentFontFamily,
+                  fontFamilyFallback: const ['sans-serif'],
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 18,
+                color: fgColor,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建紧凑型开关设置项，使用 Row 精准控制文本与 Switch 的间距，避免 ListTile 默认 trailing 留白过大。
   Widget _buildSwitchTile({
     required ThemeData theme,
     required IconData icon,
@@ -1225,36 +1223,57 @@ class _SettingsTabState extends State<SettingsTab>
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    return ListTile(
-      horizontalTitleGap: 12,
-      leading: Icon(
-        icon,
-        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
-        ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(fontSize: 12),
-      ),
-      trailing: SizedBox(
-        width: 44,
-        height: 28,
-        child: FittedBox(
-          fit: BoxFit.contain,
-          child: Switch(
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            value: value,
-            onChanged: onChanged,
-          ),
-        ),
-      ),
+    return InkWell(
       onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 42,
+              height: 26,
+              child: FittedBox(
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.centerRight,
+                child: Switch(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  value: value,
+                  onChanged: onChanged,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

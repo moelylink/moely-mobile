@@ -10,6 +10,7 @@ import 'user_agent_service.dart';
 import 'settings_service.dart';
 import 'kanban_service.dart';
 import 'url_handler_service.dart';
+import 'quick_actions_service.dart';
 import 'auth_service.dart';
 import '../utils/notification_helper.dart';
 import '../utils/cache_helper.dart';
@@ -50,6 +51,7 @@ class AppBootstrapService {
         debugPrint('[AppBootstrapService] KanbanService init error: $e');
       });
       UrlHandlerService.initialize();
+      QuickActionsService.initialize();
       AuthService.instance;
 
       // Trigger low-priority background auto cache cleanup and legacy image cache migration
