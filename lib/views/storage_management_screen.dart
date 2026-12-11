@@ -1965,17 +1965,39 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
   List<Map<String, dynamic>> _downloadedFiles = [];
   bool _isLoading = true;
   bool _sortByNewest = true;
+  int _lastActiveCount = 0;
+  bool _isSelectionMode = false;
+  final Set<String> _selectedPaths = {};
 
   @override
   void initState() {
     super.initState();
-    _scanDownloadedFiles();
-    // Register listeners on any running tasks
-    for (final task in DownloadHelper.activeTasks) {
-      task.onStateChanged = () {
-        if (mounted) setState(() {});
-      };
+    _lastActiveCount = DownloadHelper.activeTasks.length;
+    DownloadHelper.addTaskListener(_onTasksChanged);
+    _initAndLoad();
+  }
+
+  @override
+  void dispose() {
+    DownloadHelper.removeTaskListener(_onTasksChanged);
+    super.dispose();
+  }
+
+  void _onTasksChanged() {
+    if (!mounted) return;
+    final currentCount = DownloadHelper.activeTasks.length;
+    final shouldRefreshFiles = currentCount < _lastActiveCount;
+    _lastActiveCount = currentCount;
+    setState(() {});
+    if (shouldRefreshFiles) {
+      _scanDownloadedFiles();
     }
+  }
+
+  Future<void> _initAndLoad() async {
+    await DownloadHelper.loadPersistedTasks();
+    _lastActiveCount = DownloadHelper.activeTasks.length;
+    await _scanDownloadedFiles(showLoading: true);
   }
 
   void _sortRecords(List<Map<String, dynamic>> records) {
@@ -1994,10 +2016,12 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
     } catch (_) {}
   }
 
-  Future<void> _scanDownloadedFiles() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _scanDownloadedFiles({bool showLoading = false}) async {
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
 
     List<Map<String, dynamic>> records = [];
 
@@ -2019,7 +2043,6 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
 
   void _pauseTask(DownloadTask task) {
     DownloadHelper.pauseTask(task);
-    setState(() {});
   }
 
   void _resumeTask(DownloadTask task) {
@@ -2027,12 +2050,10 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
       task,
       onDone: () {
         if (mounted) {
-          setState(() {});
           _scanDownloadedFiles();
         }
       },
     );
-    setState(() {});
   }
 
   void _confirmDelete({
@@ -2060,11 +2081,19 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                 horizontal: 24.0,
                 vertical: 24.0,
               ),
-              title: const Row(
+              contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+              actionsPadding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+              title: Row(
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent),
-                  SizedBox(width: 8),
-                  Text('确认删除', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Colors.orangeAccent,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    activeTask != null ? '确认取消下载' : '确认删除',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               content: SizedBox(
@@ -2073,7 +2102,11 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('您确定要从下载任务列表中删除此项目吗？'),
+                    Text(
+                      activeTask != null
+                          ? '您确定要取消此下载任务并清理未完成的缓存分片吗？'
+                          : '您确定要从下载任务列表中删除此项目吗？',
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       filename,
@@ -2083,25 +2116,43 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                         color: theme.colorScheme.onSurface.withValues(alpha:0.6),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     if (file != null && fileExists)
-                      CheckboxListTile(
-                        value: deleteLocal,
-                        onChanged: (val) {
+                      InkWell(
+                        onTap: () {
                           setDialogState(() {
-                            deleteLocal = val ?? true;
+                            deleteLocal = !deleteLocal;
                           });
                         },
-                        activeColor: theme.colorScheme.primary,
-                        title: const Text(
-                          '同时删除本地文件',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Checkbox(
+                                value: deleteLocal,
+                                onChanged: (val) {
+                                  setDialogState(() {
+                                    deleteLocal = val ?? false;
+                                  });
+                                },
+                                activeColor: theme.colorScheme.primary,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                '同时删除本地文件',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
                       ),
                   ],
                 ),
@@ -2117,11 +2168,14 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () async {
+                    final rootContext =
+                        UrlHandlerService.navigatorKey.currentContext ??
+                        context;
                     Navigator.pop(context); // Close dialog
 
                     if (activeTask != null) {
-                      DownloadHelper.pauseTask(activeTask);
-                      DownloadHelper.activeTasks.remove(activeTask);
+                      await DownloadHelper.cancelTask(activeTask);
+                      _lastActiveCount = DownloadHelper.activeTasks.length;
                     }
 
                     if (record != null) {
@@ -2137,14 +2191,201 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                       }
                     }
 
+                    if (rootContext.mounted) {
+                      ToastHelper.show(
+                        rootContext,
+                        activeTask != null ? '已取消下载任务' : '已成功删除下载项',
+                        type: ToastType.success,
+                      );
+                    }
+
+                    _scanDownloadedFiles();
+                  },
+                  child: Text(activeTask != null ? '确认取消' : '确认删除'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _enterSelectionMode(String path) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isSelectionMode = true;
+      _selectedPaths.add(path);
+    });
+  }
+
+  void _toggleSelection(String path) {
+    setState(() {
+      if (_selectedPaths.contains(path)) {
+        _selectedPaths.remove(path);
+      } else {
+        _selectedPaths.add(path);
+      }
+    });
+  }
+
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selectedPaths.length == _downloadedFiles.length) {
+        _selectedPaths.clear();
+      } else {
+        _selectedPaths
+          ..clear()
+          ..addAll(
+            _downloadedFiles
+                .map((e) => (e['path'] ?? '') as String)
+                .where((p) => p.isNotEmpty),
+          );
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedPaths.clear();
+    });
+  }
+
+  void _confirmBatchDelete() {
+    if (_selectedPaths.isEmpty) return;
+    bool deleteLocal = false;
+    final selectedCount = _selectedPaths.length;
+    final theme = Theme.of(context);
+    final selectedRecords = _downloadedFiles
+        .where((r) => _selectedPaths.contains(r['path']))
+        .toList();
+    final hasAnyLocalFile = selectedRecords.any((r) {
+      final path = r['path'] as String?;
+      return path != null && File(path).existsSync();
+    });
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              backgroundColor: theme.colorScheme.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 24.0,
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+              actionsPadding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+              title: const Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: Colors.orangeAccent,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    '确认批量删除',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: MediaQuery.of(dialogContext).size.width * 0.85,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('您确定要从下载任务列表中删除选中的 $selectedCount 个项目吗？'),
+                    if (hasAnyLocalFile) ...[
+                      const SizedBox(height: 10),
+                      InkWell(
+                        onTap: () {
+                          setDialogState(() {
+                            deleteLocal = !deleteLocal;
+                          });
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Checkbox(
+                                value: deleteLocal,
+                                onChanged: (val) {
+                                  setDialogState(() {
+                                    deleteLocal = val ?? false;
+                                  });
+                                },
+                                activeColor: theme.colorScheme.primary,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                '同时删除本地文件',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.redAccent,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () async {
                     final rootContext =
                         UrlHandlerService.navigatorKey.currentContext ??
                         context;
-                    ToastHelper.show(
-                      rootContext,
-                      '已成功删除下载项',
-                      type: ToastType.success,
-                    );
+                    Navigator.pop(dialogContext);
+
+                    for (final record in selectedRecords) {
+                      final path = record['path'] as String?;
+                      if (path == null) continue;
+                      await DownloadHelper.unregisterDownload(path);
+                      if (deleteLocal) {
+                        try {
+                          final f = File(path);
+                          if (f.existsSync()) {
+                            await f.delete();
+                          }
+                        } catch (e) {
+                          debugPrint('Batch delete physical file failed: $e');
+                        }
+                      }
+                    }
+
+                    if (mounted) {
+                      _exitSelectionMode();
+                    }
+
+                    if (rootContext.mounted) {
+                      ToastHelper.show(
+                        rootContext,
+                        '已成功删除 $selectedCount 个下载项',
+                        type: ToastType.success,
+                      );
+                    }
 
                     _scanDownloadedFiles();
                   },
@@ -2161,44 +2402,87 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final activeTasks = DownloadHelper.activeTasks;
 
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        title: const Text(
-          '下载管理器',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+    return PopScope(
+      canPop: !_isSelectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isSelectionMode) {
+          _exitSelectionMode();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: isDark
+            ? const Color(0xFF0F172A)
+            : const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          leading: _isSelectionMode
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: '取消选择',
+                  onPressed: _exitSelectionMode,
+                )
+              : null,
+          title: Text(
+            _isSelectionMode ? '已选择 ${_selectedPaths.length} 项' : '下载管理器',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          actions: _isSelectionMode
+              ? [
+                  IconButton(
+                    icon: Icon(
+                      _selectedPaths.length == _downloadedFiles.length
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
+                    ),
+                    tooltip: _selectedPaths.length == _downloadedFiles.length
+                        ? '取消全选'
+                        : '全选',
+                    onPressed: _toggleSelectAll,
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.redAccent,
+                    ),
+                    tooltip: '删除选中',
+                    onPressed:
+                        _selectedPaths.isEmpty ? null : _confirmBatchDelete,
+                  ),
+                ]
+              : [
+                  IconButton(
+                    icon: Icon(
+                      _sortByNewest
+                          ? Icons.trending_down_rounded
+                          : Icons.trending_up_rounded,
+                    ),
+                    tooltip: _sortByNewest ? '当前排序：由新到旧' : '当前排序：由旧到新',
+                    onPressed: () {
+                      setState(() {
+                        _sortByNewest = !_sortByNewest;
+                        _sortRecords(_downloadedFiles);
+                      });
+                      final rootContext =
+                          UrlHandlerService.navigatorKey.currentContext ??
+                          context;
+                      ToastHelper.show(
+                        rootContext,
+                        _sortByNewest ? '排序已切换：由新到旧' : '排序已切换：由旧到新',
+                        type: ToastType.success,
+                      );
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: _scanDownloadedFiles,
+                  ),
+                ],
         ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: Icon(
-              _sortByNewest
-                  ? Icons.trending_down_rounded
-                  : Icons.trending_up_rounded,
-            ),
-            tooltip: _sortByNewest ? '当前排序：由新到旧' : '当前排序：由旧到新',
-            onPressed: () {
-              setState(() {
-                _sortByNewest = !_sortByNewest;
-                _sortRecords(_downloadedFiles);
-              });
-              final rootContext =
-                  UrlHandlerService.navigatorKey.currentContext ?? context;
-              ToastHelper.show(
-                rootContext,
-                _sortByNewest ? '排序已切换：由新到旧' : '排序已切换：由旧到新',
-                type: ToastType.success,
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _scanDownloadedFiles,
-          ),
-        ],
-      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : CustomScrollView(
@@ -2222,10 +2506,34 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate((context, index) {
                         final task = activeTasks[index];
-                        // Bind state changed listener to trigger setState
-                        task.onStateChanged = () {
-                          if (mounted) setState(() {});
-                        };
+                        final bool isRunning = task.status == 'running';
+                        final bool isFailed = task.status == 'failed';
+
+                        final IconData statusIcon = isRunning
+                            ? Icons.cloud_download_rounded
+                            : (isFailed
+                                  ? Icons.error_outline_rounded
+                                  : Icons.pause_circle_filled_rounded);
+                        final Color statusColor = isFailed
+                            ? Colors.redAccent
+                            : theme.colorScheme.primary;
+
+                        final String sizeInfo = task.totalBytes > 0
+                            ? '${DownloadHelper.formatBytes(task.receivedBytes)} / ${DownloadHelper.formatBytes(task.totalBytes)}'
+                            : (task.receivedBytes > 0
+                                  ? DownloadHelper.formatBytes(
+                                      task.receivedBytes,
+                                    )
+                                  : '');
+                        final String statusLabel = isRunning
+                            ? (sizeInfo.isNotEmpty
+                                  ? '正在下载 · $sizeInfo'
+                                  : '正在连接并下载中...')
+                            : (isFailed
+                                  ? '下载失败${task.errorMessage != null ? " · ${task.errorMessage}" : ""}'
+                                  : (sizeInfo.isNotEmpty
+                                        ? '已暂停 · $sizeInfo'
+                                        : '已暂停'));
 
                         return Card(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -2239,20 +2547,10 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: theme.colorScheme.primary
-                                            .withValues(alpha:0.1),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        task.status == 'running'
-                                            ? Icons.cloud_download_rounded
-                                            : Icons.pause_circle_filled_rounded,
-                                        color: theme.colorScheme.primary,
-                                        size: 20,
-                                      ),
+                                    Icon(
+                                      statusIcon,
+                                      color: statusColor,
+                                      size: 28,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -2271,40 +2569,47 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            task.status == 'running'
-                                                ? '正在连接并下载中...'
-                                                : '已暂停',
+                                            statusLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 11,
-                                              color: theme.colorScheme.onSurface
-                                                  .withValues(alpha:0.5),
+                                              color: isFailed
+                                                  ? Colors.redAccent
+                                                  : theme.colorScheme.onSurface
+                                                        .withValues(alpha: 0.5),
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
                                     // Action controllers
-                                    if (task.status == 'running')
+                                    if (isRunning)
                                       IconButton(
                                         icon: const Icon(
                                           Icons.pause_rounded,
                                           color: Colors.blueAccent,
                                         ),
+                                        tooltip: '暂停',
                                         onPressed: () => _pauseTask(task),
                                       )
                                     else
                                       IconButton(
-                                        icon: const Icon(
-                                          Icons.play_arrow_rounded,
+                                        icon: Icon(
+                                          isFailed
+                                              ? Icons.refresh_rounded
+                                              : Icons.play_arrow_rounded,
                                           color: Colors.green,
                                         ),
+                                        tooltip: isFailed ? '重试' : '继续下载',
                                         onPressed: () => _resumeTask(task),
                                       ),
                                     IconButton(
                                       icon: const Icon(
-                                        Icons.delete_outline_rounded,
+                                        Icons.close_rounded,
                                         color: Colors.redAccent,
                                       ),
+                                      tooltip: '取消下载',
                                       onPressed: () =>
                                           _confirmDelete(activeTask: task),
                                     ),
@@ -2315,17 +2620,25 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(4),
                                   child: LinearProgressIndicator(
-                                    value: task.progress,
+                                    value: (isRunning && task.totalBytes == 0)
+                                        ? null
+                                        : task.progress,
                                     minHeight: 5,
                                     backgroundColor: theme.colorScheme.onSurface
-                                        .withValues(alpha:0.08),
+                                        .withValues(alpha: 0.08),
                                   ),
                                 ),
                                 const SizedBox(height: 6),
                                 Align(
                                   alignment: Alignment.centerRight,
                                   child: Text(
-                                    '${(task.progress * 100).toStringAsFixed(1)}%',
+                                    task.totalBytes > 0
+                                        ? '${(task.progress * 100).toStringAsFixed(1)}%'
+                                        : (task.receivedBytes > 0
+                                              ? DownloadHelper.formatBytes(
+                                                  task.receivedBytes,
+                                                )
+                                              : '准备中...'),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -2411,67 +2724,87 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                 ? '${downloadTime.year}-${downloadTime.month.toString().padLeft(2, '0')}-${downloadTime.day.toString().padLeft(2, '0')} ${downloadTime.hour.toString().padLeft(2, '0')}:${downloadTime.minute.toString().padLeft(2, '0')}'
                                 : '';
 
+                            final isSelected = _selectedPaths.contains(path);
+
                             return Card(
                               margin: const EdgeInsets.only(bottom: 12),
+                              color: isSelected
+                                  ? theme.colorScheme.primaryContainer
+                                        .withValues(alpha: 0.35)
+                                  : null,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: fileExists
-                                    ? () async {
-                                        bool opened = false;
-                                        try {
-                                          final result = await OpenFilex.open(
-                                            file.path,
-                                          );
-                                          opened =
-                                              result.type == ResultType.done;
-                                        } catch (e) {
-                                          debugPrint('open_filex failed: $e');
-                                        }
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: _isSelectionMode
+                                    ? () => _toggleSelection(path)
+                                    : (fileExists
+                                          ? () async {
+                                              bool opened = false;
+                                              try {
+                                                final result =
+                                                    await OpenFilex.open(
+                                                      file.path,
+                                                    );
+                                                opened =
+                                                    result.type ==
+                                                    ResultType.done;
+                                              } catch (e) {
+                                                debugPrint(
+                                                  'open_filex failed: $e',
+                                                );
+                                              }
 
-                                        if (!opened && context.mounted) {
-                                          final rootContext =
-                                              UrlHandlerService
-                                                  .navigatorKey
-                                                  .currentContext ??
-                                              context;
-                                          ToastHelper.show(
-                                            rootContext,
-                                            '系统限制无法打开，已复制路径',
-                                            type: ToastType.warning,
-                                            actionLabel: '复制',
-                                            onActionTap: () {
-                                              Clipboard.setData(
-                                                ClipboardData(text: file.path),
+                                              if (!opened && context.mounted) {
+                                                final rootContext =
+                                                    UrlHandlerService
+                                                        .navigatorKey
+                                                        .currentContext ??
+                                                    context;
+                                                ToastHelper.show(
+                                                  rootContext,
+                                                  '系统限制无法打开，已复制路径',
+                                                  type: ToastType.warning,
+                                                  actionLabel: '复制',
+                                                  onActionTap: () {
+                                                    Clipboard.setData(
+                                                      ClipboardData(
+                                                        text: file.path,
+                                                      ),
+                                                    );
+                                                  },
+                                                );
+                                              }
+                                            }
+                                          : () {
+                                              final rootContext =
+                                                  UrlHandlerService
+                                                      .navigatorKey
+                                                      .currentContext ??
+                                                  context;
+                                              ToastHelper.show(
+                                                rootContext,
+                                                '本地文件已被删除，无法查看文件',
+                                                type: ToastType.error,
                                               );
-                                            },
-                                          );
-                                        }
-                                      }
-                                    : () {
-                                        final rootContext =
-                                            UrlHandlerService
-                                                .navigatorKey
-                                                .currentContext ??
-                                            context;
-                                        ToastHelper.show(
-                                          rootContext,
-                                          '本地文件已被删除，无法查看文件',
-                                          type: ToastType.error,
-                                        );
-                                      },
+                                            }),
+                                onLongPress: () => _isSelectionMode
+                                    ? _toggleSelection(path)
+                                    : _enterSelectionMode(path),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
                                   child: Row(
                                     children: [
                                       // Beautiful local preview image thumbnail (UX detail!)
                                       ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
+                                        borderRadius: BorderRadius.circular(10),
                                         child: Container(
-                                          width: 54,
-                                          height: 54,
+                                          width: 60,
+                                          height: 60,
                                           color:
                                               theme.colorScheme.surfaceContainerHighest,
                                           child: fileExists
@@ -2497,7 +2830,7 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                                 ),
                                         ),
                                       ),
-                                      const SizedBox(width: 14),
+                                      const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
@@ -2507,7 +2840,7 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                               filename,
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
-                                                fontSize: 13,
+                                                fontSize: 14,
                                               ),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -2547,15 +2880,27 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                           ],
                                         ),
                                       ),
-                                      // Delete button
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          color: Colors.redAccent,
+                                      // Selection checkbox or single delete button
+                                      if (_isSelectionMode)
+                                        Checkbox(
+                                          value: isSelected,
+                                          onChanged: (_) =>
+                                              _toggleSelection(path),
+                                          activeColor:
+                                              theme.colorScheme.primary,
+                                          materialTapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          visualDensity: VisualDensity.compact,
+                                        )
+                                      else
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: Colors.redAccent,
+                                          ),
+                                          onPressed: () =>
+                                              _confirmDelete(record: record),
                                         ),
-                                        onPressed: () =>
-                                            _confirmDelete(record: record),
-                                      ),
                                     ],
                                   ),
                                 ),
@@ -2566,6 +2911,7 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                       ),
               ],
             ),
+      ),
     );
   }
 }

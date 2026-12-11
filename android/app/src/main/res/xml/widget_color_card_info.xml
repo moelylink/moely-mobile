@@ -3,7 +3,7 @@
     android:description="@string/widget_color_card_desc"
     android:initialKeyguardLayout="@layout/widget_color_card"
     android:initialLayout="@layout/widget_color_card"
-    android:minWidth="250dp"
+    android:minWidth="220dp"
     android:minHeight="48dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="40dp"

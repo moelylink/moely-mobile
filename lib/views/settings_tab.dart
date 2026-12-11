@@ -460,13 +460,24 @@ class _SettingsTabState extends State<SettingsTab>
             elevation: 0,
             backgroundColor: Colors.transparent,
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              8,
-              8,
-              8,
-              120,
-            ), // Bottom padding for floating bar
+          body: DividerTheme(
+            data: DividerThemeData(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              thickness: 0.6,
+              space: 1,
+              indent: 52,
+              endIndent: 16,
+            ),
+            child: ListTileTheme.merge(
+            horizontalTitleGap: 12,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                8,
+                8,
+                8,
+                120,
+              ), // Bottom padding for floating bar
             children: [
               // Section 1: Themes & Colors
               _buildSectionHeader(theme, '主题和外观'),
@@ -535,7 +546,7 @@ class _SettingsTabState extends State<SettingsTab>
                           ),
                         ),
                       ),
-                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      const Divider(height: 1),
 
                       // Application Font trigger
                       ListTile(
@@ -610,7 +621,7 @@ class _SettingsTabState extends State<SettingsTab>
                         );
                       },
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
 
                     // 2. Download Path Customization Tile
                     ListTile(
@@ -645,7 +656,7 @@ class _SettingsTabState extends State<SettingsTab>
                       ),
                       onTap: () => _pickDirectory(context),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
 
                     // 3. Download Manager Tile
                     ListTile(
@@ -680,6 +691,18 @@ class _SettingsTabState extends State<SettingsTab>
                         );
                       },
                     ),
+                    const Divider(height: 1),
+
+                    // 4. Background Download Images Switch
+                    _buildSwitchTile(
+                      theme: theme,
+                      icon: Icons.cloud_download_rounded,
+                      title: '后台下载图片',
+                      subtitle: '开启后下载原图时直接进入后台，不再弹出进度窗口',
+                      value: AppSettings.instance.backgroundDownloadImages,
+                      onChanged: (val) => AppSettings.instance
+                          .setBackgroundDownloadImages(val),
+                    ),
                   ],
                 ),
               ),
@@ -702,11 +725,11 @@ class _SettingsTabState extends State<SettingsTab>
                       onChanged: (val) =>
                           AppSettings.instance.setEnableTranslation(val),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
 
                     // Translation Engine
                     _buildTranslationEngineSelector(theme),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
 
                     // Translation Target Language
                     _buildTranslationLanguageSelector(theme),
@@ -739,7 +762,7 @@ class _SettingsTabState extends State<SettingsTab>
                         ),
                       ),
                       subtitle: const Text(
-                        '设置应用启动后默认显示的首页',
+                        '设置应用启动后默认显示的页面',
                         style: TextStyle(fontSize: 12),
                       ),
                       trailing: _buildCompactSelector<int>(
@@ -754,7 +777,7 @@ class _SettingsTabState extends State<SettingsTab>
                             AppSettings.instance.setStartupTabIndex(tabIndex),
                       ),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.all_inclusive_rounded,
@@ -764,7 +787,7 @@ class _SettingsTabState extends State<SettingsTab>
                       onChanged: (val) =>
                           AppSettings.instance.setEnableInfiniteScroll(val),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.grid_view_rounded,
@@ -774,7 +797,7 @@ class _SettingsTabState extends State<SettingsTab>
                       onChanged: (val) =>
                           AppSettings.instance.setShowGridImageInfo(val),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.swipe_up_rounded,
@@ -784,7 +807,7 @@ class _SettingsTabState extends State<SettingsTab>
                       onChanged: (val) =>
                           AppSettings.instance.setEnableOverscrollRandom(val),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.security_rounded,
@@ -794,7 +817,7 @@ class _SettingsTabState extends State<SettingsTab>
                       onChanged: (val) =>
                           AppSettings.instance.setShowJumpConfirmation(val),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.open_in_browser_rounded,
@@ -872,7 +895,7 @@ class _SettingsTabState extends State<SettingsTab>
                         }
                       },
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
                       icon: Icons.system_update_rounded,
@@ -882,7 +905,7 @@ class _SettingsTabState extends State<SettingsTab>
                       onChanged: (val) =>
                           AppSettings.instance.setAutoCheckUpdate(val),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     ListTile(
                       leading: Icon(
                         Icons.update_rounded,
@@ -909,7 +932,7 @@ class _SettingsTabState extends State<SettingsTab>
                         UpdateService.checkUpdate(force: true);
                       },
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     ListTile(
                       leading: Icon(
                         Icons.explore_outlined,
@@ -936,7 +959,7 @@ class _SettingsTabState extends State<SettingsTab>
                         HomeScreen.homeKey.currentState?.startOnboardingTour();
                       },
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     ListTile(
                       leading: Icon(
                         Icons.code_rounded,
@@ -1036,7 +1059,7 @@ class _SettingsTabState extends State<SettingsTab>
                           );
                         },
                       ),
-                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      const Divider(height: 1),
                       ListTile(
                         leading: Icon(
                           Icons.share_rounded,
@@ -1063,7 +1086,7 @@ class _SettingsTabState extends State<SettingsTab>
                           await LogService.instance.shareLog();
                         },
                       ),
-                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      const Divider(height: 1),
                       ListTile(
                         leading: const Icon(
                           Icons.delete_outline_rounded,
@@ -1103,6 +1126,8 @@ class _SettingsTabState extends State<SettingsTab>
                 ),
               ],
             ],
+            ),
+            ),
           ),
         );
       },
@@ -1155,11 +1180,24 @@ class _SettingsTabState extends State<SettingsTab>
               value: opt.value,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Text(
                       opt.label,
+                      strutStyle: const StrutStyle(
+                        height: 1.2,
+                        forceStrutHeight: true,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
+                      textHeightBehavior: const TextHeightBehavior(
+                        applyHeightToFirstAscent: false,
+                        applyHeightToLastDescent: false,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                       style: TextStyle(
+                        height: 1.2,
+                        leadingDistribution: TextLeadingDistribution.even,
                         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         color: isSelected ? theme.colorScheme.primary : null,
                         fontFamily: AppSettings.instance.currentFontFamily,
@@ -1190,13 +1228,27 @@ class _SettingsTabState extends State<SettingsTab>
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
                 activeLabel,
+                strutStyle: const StrutStyle(
+                  fontSize: 12.5,
+                  height: 1.2,
+                  forceStrutHeight: true,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+                textHeightBehavior: const TextHeightBehavior(
+                  applyHeightToFirstAscent: false,
+                  applyHeightToLastDescent: false,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
                 style: TextStyle(
                   color: fgColor,
                   fontWeight: FontWeight.w600,
                   fontSize: 12.5,
+                  height: 1.2,
+                  leadingDistribution: TextLeadingDistribution.even,
                   fontFamily: AppSettings.instance.currentFontFamily,
                   fontFamilyFallback: const ['sans-serif'],
                 ),
@@ -1233,7 +1285,7 @@ class _SettingsTabState extends State<SettingsTab>
               icon,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1257,7 +1309,7 @@ class _SettingsTabState extends State<SettingsTab>
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             SizedBox(
               width: 42,
               height: 26,

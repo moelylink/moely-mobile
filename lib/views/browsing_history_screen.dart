@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/app_image_cache_manager.dart';
 import '../utils/history_helper.dart';
@@ -23,6 +24,8 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
   bool _isLoading = true;
   bool _hasError = false;
   String? _historyImagesDirPath;
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = {};
 
   @override
   void initState() {
@@ -146,38 +149,170 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
     ).then((_) => _loadHistory()); // Reload history on back
   }
 
+  void _enterSelectionMode(String id) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isSelectionMode = true;
+      _selectedIds.add(id);
+    });
+  }
+
+  void _toggleSelection(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selectedIds.length == _historyItems.length) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(_historyItems.map((e) => e.id));
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  Future<void> _deleteSelectedItems() async {
+    if (_selectedIds.isEmpty) return;
+    final count = _selectedIds.length;
+    final theme = Theme.of(context);
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+        title: const Text('删除选中记录', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: SizedBox(
+          width: MediaQuery.of(dialogContext).size.width * 0.85,
+          child: Text('确定要删除选中的 $count 条浏览记录吗？'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              '取消',
+              style: TextStyle(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              final toDelete = Set<String>.from(_selectedIds);
+              setState(() {
+                _historyItems.removeWhere((item) => toDelete.contains(item.id));
+                _selectedIds.clear();
+                _isSelectionMode = false;
+              });
+              await HistoryHelper.saveHistory(_historyItems);
+              if (mounted) {
+                final rootContext =
+                    UrlHandlerService.navigatorKey.currentContext ?? context;
+                ToastHelper.show(
+                  rootContext,
+                  '已删除 $count 条浏览记录',
+                  type: ToastType.success,
+                );
+              }
+            },
+            child: const Text('确认删除'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        title: const Text('浏览历史', style: TextStyle(fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          if (_historyItems.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_sweep_rounded),
-              tooltip: '清空全部',
-              onPressed: _clearAllHistory,
-            ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _hasError
-              ? MoelyErrorWidget(
-                  message: '历史记录加载失败',
-                  icon: Icons.history_toggle_off_rounded,
-                  onRetry: _loadHistory,
+    return PopScope(
+      canPop: !_isSelectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isSelectionMode) {
+          _exitSelectionMode();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          leading: _isSelectionMode
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: '取消选择',
+                  onPressed: _exitSelectionMode,
                 )
-              : _historyItems.isEmpty
-                  ? _buildEmptyState(theme)
-                  : _buildHistoryList(theme),
+              : null,
+          title: Text(
+            _isSelectionMode ? '已选择 ${_selectedIds.length} 项' : '浏览历史',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          actions: _isSelectionMode
+              ? [
+                  IconButton(
+                    icon: Icon(
+                      _selectedIds.length == _historyItems.length
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
+                    ),
+                    tooltip: _selectedIds.length == _historyItems.length
+                        ? '取消全选'
+                        : '全选',
+                    onPressed: _toggleSelectAll,
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.redAccent,
+                    ),
+                    tooltip: '删除选中',
+                    onPressed:
+                        _selectedIds.isEmpty ? null : _deleteSelectedItems,
+                  ),
+                ]
+              : [
+                  if (_historyItems.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.delete_sweep_rounded),
+                      tooltip: '清空全部',
+                      onPressed: _clearAllHistory,
+                    ),
+                ],
+        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _hasError
+                ? MoelyErrorWidget(
+                    message: '历史记录加载失败',
+                    icon: Icons.history_toggle_off_rounded,
+                    onRetry: _loadHistory,
+                  )
+                : _historyItems.isEmpty
+                    ? _buildEmptyState(theme)
+                    : _buildHistoryList(theme),
+      ),
     );
   }
 
@@ -219,11 +354,14 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
       itemCount: _historyItems.length,
       itemBuilder: (context, index) {
         final item = _historyItems[index];
+        final isSelected = _selectedIds.contains(item.id);
         final timeStr = "${item.timestamp.month.toString().padLeft(2, '0')}-${item.timestamp.day.toString().padLeft(2, '0')} ${item.timestamp.hour.toString().padLeft(2, '0')}:${item.timestamp.minute.toString().padLeft(2, '0')}";
 
         return Dismissible(
           key: Key(item.id + item.timestamp.millisecondsSinceEpoch.toString()),
-          direction: DismissDirection.endToStart,
+          direction: _isSelectionMode
+              ? DismissDirection.none
+              : DismissDirection.endToStart,
           onDismissed: (direction) => _deleteItem(item, index),
           background: Container(
             alignment: Alignment.centerRight,
@@ -237,10 +375,20 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
           ),
           child: Card(
             margin: const EdgeInsets.only(bottom: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            color: isSelected
+                ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
+                : null,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => _navigateToDetail(item),
+              onTap: () => _isSelectionMode
+                  ? _toggleSelection(item.id)
+                  : _navigateToDetail(item),
+              onLongPress: () => _isSelectionMode
+                  ? _toggleSelection(item.id)
+                  : _enterSelectionMode(item.id),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 child: Row(
@@ -276,12 +424,21 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    IconButton(
-                      padding: const EdgeInsets.all(6),
-                      constraints: const BoxConstraints(),
-                      icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.4), size: 18),
-                      onPressed: () => _deleteItem(item, index),
-                    ),
+                    if (_isSelectionMode)
+                      Checkbox(
+                        value: isSelected,
+                        onChanged: (_) => _toggleSelection(item.id),
+                        activeColor: theme.colorScheme.primary,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      )
+                    else
+                      IconButton(
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(),
+                        icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.4), size: 18),
+                        onPressed: () => _deleteItem(item, index),
+                      ),
                   ],
                 ),
               ),

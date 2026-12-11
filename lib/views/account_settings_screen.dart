@@ -392,9 +392,20 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: Stack(
-        children: [
-          ListView(
+      body: DividerTheme(
+        data: DividerThemeData(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+          thickness: 0.6,
+          space: 1,
+          indent: 52,
+          endIndent: 16,
+        ),
+        child: ListTileTheme.merge(
+          horizontalTitleGap: 12,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Stack(
+            children: [
+              ListView(
             padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
             children: [
               // 1. Account details Card
@@ -426,9 +437,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       ),
                       const SizedBox(height: 16),
                       _buildDetailRow('登录邮箱', email),
-                      const Divider(height: 24),
+                      const Divider(height: 24, indent: 0, endIndent: 0),
                       _buildDetailRow('注册时间', parsedDate),
-                      const Divider(height: 24),
+                      const Divider(height: 24, indent: 0, endIndent: 0),
                       _buildDetailRow('账号 ID', uuid, isCopyable: true),
                     ],
                   ),
@@ -473,7 +484,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                         isBound: hasGoogle,
                         activeColor: const Color(0xFFEA4335),
                       ),
-                      const Divider(height: 1, indent: 56),
+                      const Divider(height: 1),
                       _MineBindingRow(
                         icon: FontAwesomeIcons.github,
                         providerName: 'GitHub 账号',
@@ -482,7 +493,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                             ? Colors.white
                             : const Color(0xFF24292E),
                       ),
-                      const Divider(height: 1, indent: 56),
+                      const Divider(height: 1),
                       _MineBindingRow(
                         icon: FontAwesomeIcons.microsoft,
                         providerName: 'Microsoft 账号',
@@ -534,7 +545,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       ),
                       onTap: () => _showChangePasswordDialog(theme),
                     ),
-                    const Divider(height: 1, indent: 56),
+                    const Divider(height: 1),
                     ListTile(
                       leading: Icon(
                         Icons.alternate_email_rounded,
@@ -553,7 +564,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       ),
                       onTap: () => _showChangeEmailDialog(theme),
                     ),
-                    const Divider(height: 1, indent: 56),
+                    const Divider(height: 1),
                     ListTile(
                       leading: const Icon(
                         Icons.logout_rounded,
@@ -580,7 +591,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               color: Colors.black.withValues(alpha:0.3),
               child: const Center(child: CircularProgressIndicator()),
             ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

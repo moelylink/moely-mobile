@@ -7,8 +7,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/toast_helper.dart';
 import '../utils/cache_helper.dart';
 import '../services/widget_service.dart';
+import '../services/kanban_service.dart';
 import '../services/user_agent_service.dart';
 import 'widget_store_screen.dart';
+import 'kanban_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 
@@ -36,10 +38,8 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
     setState(() => _isLoading = true);
     
     try {
-      // 1. Check premium status
-      if (WidgetService.isPlatformAndroid) {
-        _isPremiumUnlocked = await WidgetService.isPremiumUnlocked();
-      }
+      // 1. Check DIY custom gallery unlock status (10 stars from Moe Manor)
+      _isPremiumUnlocked = KanbanService.instance.isCustomGalleryUnlocked;
       
       // 2. Fetch all active widgets from home screen
       final widgets = await WidgetService.getAllActiveWidgets();
@@ -306,13 +306,31 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
   }
 
   Future<void> _unlockPremium() async {
-    final success = await WidgetService.setPremiumUnlocked(true);
+    final requiredStars = KanbanService.customGalleryUnlockCost;
+    if (KanbanService.instance.collectedStars < requiredStars) {
+      ToastHelper.show(
+        context,
+        '萌哩小屋星星不足 ${requiredStars.toInt()} 颗（当前 ${KanbanService.instance.collectedStars.toStringAsFixed(1)} 颗），快去小屋攒星星吧~',
+        type: ToastType.warning,
+      );
+      if (AuthService.instance.isLoggedIn && AuthService.instance.userId.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const KanbanScreen()),
+        ).then((_) {
+          if (mounted) _loadData();
+        });
+      }
+      return;
+    }
+
+    final success = await KanbanService.instance.unlockCustomGallery();
     if (mounted) {
       setState(() {
-        _isPremiumUnlocked = success;
+        _isPremiumUnlocked = KanbanService.instance.isCustomGalleryUnlocked;
       });
       if (success) {
-        ToastHelper.show(context, '🎉 高级版桌面小组件已解锁！', type: ToastType.success);
+        ToastHelper.show(context, '已消耗 10 颗星星，DIY 自定义画廊已解锁！', type: ToastType.success);
       } else {
         ToastHelper.show(context, '解锁失败，请重试', type: ToastType.error);
       }
@@ -520,20 +538,20 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.lock_person_rounded, color: Colors.white, size: 24),
+              const Icon(Icons.photo_library_rounded, color: Colors.white, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '解锁高级版桌面小组件',
+                  '解锁 DIY 自定义画廊',
                   style: theme.textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            '解锁后可体验桌面互动看板娘、自定义相册轮播画廊等核心高级版组件！',
-            style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+          Text(
+            '萌哩小屋桌面组件已免费开放！消耗 ${KanbanService.customGalleryUnlockCost.toInt()} 颗萌哩小屋星星即可解锁 DIY 自定义相册轮播画廊（当前星星：${KanbanService.instance.collectedStars.toStringAsFixed(1)}）。',
+            style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 16),
           ElevatedButton(
@@ -544,7 +562,12 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
-            child: const Text('立即免费解锁', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(
+              KanbanService.instance.collectedStars >= KanbanService.customGalleryUnlockCost
+                  ? '消耗 ${KanbanService.customGalleryUnlockCost.toInt()} 颗星星解锁'
+                  : '星星不足 10 颗，去萌哩小屋攒星星',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -568,12 +591,12 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '高级版已成功解锁',
+                  'DIY 自定义画廊已解锁',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF66BB6A)),
                 ),
                 SizedBox(height: 2),
                 Text(
-                  '已启用：DIY自定义画廊、互动桌宠全部高级功能。',
+                  '萌哩小屋桌面组件已免费开放，自定义画廊功能已可用。',
                   style: TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
@@ -760,7 +783,8 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
   void _showGalleryConfigOptions(BuildContext context, ThemeData theme, bool isDark, {int? widgetId}) async {
     final config = await WidgetService.getGalleryConfig(widgetId: widgetId);
     List<String> currentImages = List<String>.from(config['images'] ?? []);
-    String currentTitle = config['title'] ?? '自定义画廊';
+    final rawTitle = (config['title']?.toString() ?? '').trim();
+    String currentTitle = rawTitle.isNotEmpty ? rawTitle : '自定义画廊';
     int currentScale = config['scale'] ?? 6;
     
     final titleController = TextEditingController(text: currentTitle);
@@ -1084,7 +1108,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            '您可以在桌面组件上直接点击【喂食】、【互动】或【状态】按钮与看板娘互动。',
+                            '点击桌面看板娘小组件即可快捷进入萌哩小屋，与看板娘进行喂食、互动与状态查看。',
                             style: TextStyle(
                               fontSize: 12,
                               color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
@@ -1447,11 +1471,13 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
         }
         
         List<String> copiedPaths = [];
-        for (final path in result.paths) {
+        final timestamp = DateTime.now().millisecondsSinceEpoch;
+        for (int i = 0; i < result.paths.length; i++) {
+          final path = result.paths[i];
           if (path != null) {
             final file = File(path);
             final fileName = file.uri.pathSegments.last;
-            final targetFile = File('${galleryDir.path}/${DateTime.now().millisecondsSinceEpoch}_$fileName');
+            final targetFile = File('${galleryDir.path}/${timestamp}_${i}_$fileName');
             await file.copy(targetFile.path);
             copiedPaths.add(targetFile.path);
           }

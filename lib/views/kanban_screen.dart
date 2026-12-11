@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/kanban_service.dart';
 import '../services/widget_service.dart';
+import '../services/auth_service.dart';
 import '../utils/toast_helper.dart';
+import 'login_screen.dart';
 
 const EdgeInsets _dialogInsetPadding = EdgeInsets.symmetric(horizontal: 20.0, vertical: 24.0);
 
@@ -145,113 +147,50 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
   }
 
   Future<void> _checkAndDrawStarterSkin() async {
+    if (!AuthService.instance.isLoggedIn || AuthService.instance.userId.isEmpty) {
+      return;
+    }
     final service = KanbanService.instance;
+    await service.pullFromCloud(force: true);
     if (!service.hasClaimedStarterSkin) {
       final pickedSkinId = await service.claimStarterSkinIfNeeded();
       if (pickedSkinId != null && mounted) {
         _showStarterSkinDialog(pickedSkinId);
       }
-    } else {
-      await service.pullFromCloud();
     }
   }
 
   void _showStarterSkinDialog(String skinId) {
-    final skin = _skinMetadata.firstWhere(
-      (s) => s['id'] == skinId,
-      orElse: () => _skinMetadata.first,
-    );
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final size = MediaQuery.of(context).size;
-    _triggerConfetti(Offset(size.width / 2, size.height / 2), isHearts: false);
-
-    showDialog(
+    showGeneralDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: theme.colorScheme.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          insetPadding: _dialogInsetPadding,
-          title: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.auto_awesome_rounded, color: Colors.amber),
-              SizedBox(width: 8),
-              Text('欢迎来到萌哩小屋', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            ],
+      barrierLabel: 'StarterSkinDraw',
+      barrierColor: Colors.black.withValues(alpha: 0.58),
+      transitionDuration: const Duration(milliseconds: 360),
+      pageBuilder: (dialogContext, _, _) {
+        return _StarterSkinDrawDialog(
+          targetSkinId: skinId,
+          skins: _skinMetadata,
+          onRevealConfetti: () {
+            if (!mounted) return;
+            final size = MediaQuery.of(context).size;
+            _triggerConfetti(Offset(size.width / 2, size.height / 2), isHearts: false);
+          },
+          onConfirm: () => Navigator.of(dialogContext).pop(),
+        );
+      },
+      transitionBuilder: (context, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeIn,
+        );
+        return FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
+            child: child,
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                '为你随机抽取了初始伙伴！',
-                style: TextStyle(fontSize: 13, color: Colors.grey),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: 112,
-                height: 112,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.amber.shade50,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.amber.withValues(alpha: 0.7), width: 2),
-                ),
-                child: Image.asset(
-                  skin['thumbnail'] as String,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(Icons.pets_rounded, size: 48, color: Colors.amber),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                skin['name'] as String,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                skin['desc'] as String,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: isDark ? Colors.white70 : Colors.black54),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.purple.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.checkroom_rounded, size: 15, color: Colors.purpleAccent),
-                    SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        '其他皮肤可在【衣帽间】花费 10 颗星星解锁',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.purpleAccent),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actionsAlignment: MainAxisAlignment.center,
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
-              ),
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('开始陪伴之旅', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
         );
       },
     );
@@ -386,6 +325,54 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+
+    if (!AuthService.instance.isLoggedIn || AuthService.instance.userId.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('萌哩小屋', style: TextStyle(fontWeight: FontWeight.bold)),
+          centerTitle: true,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 56,
+                  color: theme.colorScheme.primary.withValues(alpha: 0.8),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  '需要登录才能游玩萌哩小屋',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '登录后即可开启萌哩小屋与云端存档同步',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    );
+                  },
+                  child: const Text('去登录'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -1063,7 +1050,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 const Icon(Icons.stars_rounded, color: Colors.amber, size: 16),
                 const SizedBox(width: 4),
                 Text(
-                  '投喂美食 (立即 +0.1 星星)',
+                  '投喂美食',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -1136,7 +1123,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             );
                             ToastHelper.show(
                               context,
-                              '投喂【${gourmet.name}】成功！获得了 0.1 颗星星',
+                              '投喂【${gourmet.name}】成功！获得了 ${gourmet.starReward.toStringAsFixed(1)} 颗星星与 10 点经验',
                               type: ToastType.success,
                             );
                             final size = MediaQuery.of(context).size;
@@ -2132,37 +2119,44 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
   void _showHelpDialog(BuildContext context, ThemeData theme) {
     const helpItems = [
       (
-        icon: '🏠',
+        icon: Icons.home_rounded,
+        color: Color(0xFF38BDF8),
         title: '场景点击切换',
         desc: '直接点击小屋中的床铺、书桌或客厅，即可让萌哩「去睡觉」、「去学习」或「去玩耍」！',
       ),
       (
-        icon: '🥣',
+        icon: Icons.rice_bowl_rounded,
+        color: Color(0xFFFB923C),
         title: '干饭升级',
         desc: '倒入 100g 饲料需要吃 1 小时。吃完增加经验升级！等级越高，学习与工作速度越快！',
       ),
       (
-        icon: '📝',
+        icon: Icons.menu_book_rounded,
+        color: Color(0xFF34D399),
         title: '书桌学习',
-        desc: '点击一楼书桌开启学习模式。每 2 小时消耗 50g 饲料，收获 1 颗星星 ⭐（受等级加速！）。',
+        desc: '点击一楼书桌开启学习模式。每 2 小时消耗 50g 饲料，收获 1 颗星星（受等级加速！）。',
       ),
       (
-        icon: '💤',
+        icon: Icons.bedtime_rounded,
+        color: Color(0xFF818CF8),
         title: '床铺睡觉',
-        desc: '点击二楼床铺去睡觉。仅在晚上开放（20:00~06:00），到了早上会自动醒来。无需消耗饲料，每 6 小时自动产出 1 颗星星 ⭐。',
+        desc: '点击二楼床铺去睡觉。仅在晚上开放（20:00~06:00），到了早上会自动醒来。无需消耗饲料，每 6 小时自动产出 1 颗星星。',
       ),
       (
-        icon: '⭐',
+        icon: Icons.star_rounded,
+        color: Color(0xFFFBBF24),
         title: '星星兑换',
         desc: '收获的星星可在良品铺兑换加速卡、加饭卡，或在衣帽间兑换限定专属皮肤装扮！',
       ),
       (
-        icon: '❤️',
+        icon: Icons.favorite_rounded,
+        color: Color(0xFFF43F5E),
         title: '抚摸互动',
         desc: '点击萌哩摸摸头增进感情，每天摸头最多可获得 10 点经验值！',
       ),
       (
-        icon: '📱',
+        icon: Icons.widgets_rounded,
+        color: Color(0xFFA78BFA),
         title: '桌面小组件',
         desc: '可将萌哩添加到手机桌面，随时互动看护！',
       ),
@@ -2173,9 +2167,19 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       builder: (context) => AlertDialog(
         backgroundColor: theme.colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        insetPadding: _dialogInsetPadding,
-        title: const Text('如何玩转萌哩小屋？', style: TextStyle(fontWeight: FontWeight.bold)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+        contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+        title: const Row(
+          children: [
+            Icon(Icons.help_outline_rounded, color: Colors.amber, size: 22),
+            SizedBox(width: 8),
+            Text('如何玩转萌哩小屋？', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          ],
+        ),
         content: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2183,33 +2187,48 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
               final item = helpItems[index];
               return Padding(
                 padding: EdgeInsets.only(
-                  bottom: index == helpItems.length - 1 ? 0 : 10,
+                  bottom: index == helpItems.length - 1 ? 0 : 12,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${index + 1}. ${item.icon} ',
-                      style: const TextStyle(height: 1.5),
-                    ),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            height: 1.5,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '${item.title}：',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                            ),
-                            TextSpan(text: item.desc),
-                          ],
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: item.color.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
                         ),
+                        child: Icon(item.icon, size: 16, color: item.color),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${index + 1}. ${item.title}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              height: 1.35,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.desc,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.45,
+                              color: theme.colorScheme.onSurface.withValues(alpha: 0.78),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -2402,8 +2421,8 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                       _buildShopItemTile(
                         icon: Icons.bakery_dining_outlined,
                         iconColor: const Color(0xFFFB7185),
-                        title: '美味零食盲盒 (随机美食 x1)',
-                        subtitle: '投喂可得 0.1 星星与 5 EXP\n持有美食: ${service.totalGourmetCount}份',
+                        title: '美味盲盒',
+                        subtitle: '随机获得一个美食，投喂可收获星星和经验\n持有美食: ${service.totalGourmetCount}份',
                         actions: [
                           _buildPurchaseButton(
                             label: '0.2星星',
@@ -3071,138 +3090,294 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final maxListHeight = math.min(
+              MediaQuery.of(context).size.height * 0.55,
+              420.0,
+            );
             return AlertDialog(
               backgroundColor: theme.colorScheme.surface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               insetPadding: _dialogInsetPadding,
+              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
               title: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.checkroom_rounded, color: Colors.purpleAccent),
-                      SizedBox(width: 8),
-                      Text('萌哩衣帽间', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ],
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Icon(Icons.checkroom_rounded, color: theme.colorScheme.primary, size: 22),
+                        const SizedBox(width: 8),
+                        const Text(
+                          '萌哩衣帽间',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                        ),
+                      ],
+                    ),
                   ),
-                  Row(
-                    children: [
-                      const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
-                      const SizedBox(width: 2),
-                      Text(service.collectedStars.toStringAsFixed(1), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.amber)),
-                    ],
-                  )
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.star_rounded, color: Colors.amber, size: 15),
+                        const SizedBox(width: 4),
+                        Text(
+                          service.collectedStars.toStringAsFixed(1),
+                          strutStyle: const StrutStyle(
+                            fontSize: 13,
+                            height: 1.15,
+                            forceStrutHeight: true,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          textHeightBehavior: const TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                            applyHeightToLastDescent: false,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.15,
+                            leadingDistribution: TextLeadingDistribution.even,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.amber,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              content: SizedBox(
-                width: double.maxFinite,
-                height: 250,
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: skinList.length,
-                  separatorBuilder: (context, index) => const Divider(),
-                  itemBuilder: (context, index) {
-                    final skin = skinList[index];
-                    final id = skin['id'] as String;
-                    final name = skin['name'] as String;
-                    final cost = skin['cost'] as int;
-                    final desc = skin['desc'] as String;
-                    final thumbnailPath = skin['thumbnail'] as String;
-                    
-                    final isUnlocked = service.unlockedSkins.contains(id);
-                    final isActive = service.currentSkin == id;
+              content: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxListHeight),
+                child: SizedBox(
+                  width: double.maxFinite,
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: skinList.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final skin = skinList[index];
+                      final id = skin['id'] as String;
+                      final name = skin['name'] as String;
+                      final cost = skin['cost'] as int;
+                      final desc = skin['desc'] as String;
+                      final thumbnailPath = skin['thumbnail'] as String;
 
-                    Widget trailingWidget;
-                    if (isActive) {
-                      trailingWidget = const Text(
-                        '已穿戴',
-                        style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 13),
-                      );
-                    } else if (isUnlocked) {
-                      trailingWidget = OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.purpleAccent),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: () async {
-                          final success = await service.selectSkin(id);
-                          if (success) {
-                            setDialogState(() {});
-                            if (context.mounted) {
-                              ToastHelper.show(context, '换装成功！', type: ToastType.success);
-                            }
-                          }
-                        },
-                        child: const Text('穿戴', style: TextStyle(color: Colors.purpleAccent)),
-                      );
-                    } else {
-                      trailingWidget = ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.amber.shade700,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: service.collectedStars >= cost
-                            ? () async {
-                                final success = await service.unlockSkin(id, cost.toDouble());
-                                if (success) {
-                                  setDialogState(() {});
-                                  if (context.mounted) {
-                                    ToastHelper.show(context, '成功解锁 $name！', type: ToastType.success);
-                                  }
-                                }
-                              }
-                            : null,
-                        icon: const Icon(Icons.star_rounded, size: 12),
-                        label: Text('解锁 ($cost⭐)'),
-                      );
-                    }
+                      final isUnlocked = service.unlockedSkins.contains(id);
+                      final isActive = service.currentSkin == id;
+                      final canAfford = service.collectedStars >= cost;
 
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Container(
-                        width: 48,
-                        height: 48,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.purple.shade50,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isActive
-                                ? Colors.purpleAccent.withValues(alpha: 0.7)
-                                : (isDark
-                                    ? Colors.white10
-                                    : Colors.purple.withValues(alpha: 0.12)),
-                            width: isActive ? 1.5 : 1,
+                      const actionTextStrut = StrutStyle(
+                        fontSize: 12,
+                        height: 1.15,
+                        forceStrutHeight: true,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      );
+                      const actionTextBehavior = TextHeightBehavior(
+                        applyHeightToFirstAscent: false,
+                        applyHeightToLastDescent: false,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      );
+
+                      Widget actionWidget;
+                      if (isActive) {
+                        actionWidget = Container(
+                          height: 32,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.asset(
-                            thumbnailPath,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) => Icon(
-                              Icons.pets_rounded,
-                              color: isDark ? Colors.white54 : Colors.purple.shade300,
-                              size: 22,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 14),
+                              const SizedBox(width: 4),
+                              Text(
+                                '已穿戴',
+                                strutStyle: actionTextStrut,
+                                textHeightBehavior: actionTextBehavior,
+                                style: TextStyle(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  height: 1.15,
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      } else if (isUnlocked) {
+                        actionWidget = OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.6)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            minimumSize: const Size(68, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () async {
+                            final success = await service.selectSkin(id);
+                            if (success) {
+                              setDialogState(() {});
+                              if (context.mounted) {
+                                ToastHelper.show(context, '换装成功！', type: ToastType.success);
+                              }
+                            }
+                          },
+                          child: Text(
+                            '穿戴',
+                            strutStyle: actionTextStrut,
+                            textHeightBehavior: actionTextBehavior,
+                            style: TextStyle(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              height: 1.15,
+                              leadingDistribution: TextLeadingDistribution.even,
                             ),
                           ),
+                        );
+                      } else {
+                        actionWidget = FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.amber.shade700,
+                            disabledBackgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                            foregroundColor: Colors.white,
+                            disabledForegroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.38),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(68, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: canAfford
+                              ? () async {
+                                  final success = await service.unlockSkin(id, cost.toDouble());
+                                  if (success) {
+                                    setDialogState(() {});
+                                    if (context.mounted) {
+                                      ToastHelper.show(context, '成功解锁 $name！', type: ToastType.success);
+                                    }
+                                  }
+                                }
+                              : null,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.star_rounded, size: 13),
+                              const SizedBox(width: 3),
+                              Text(
+                                '$cost 解锁',
+                                strutStyle: actionTextStrut,
+                                textHeightBehavior: actionTextBehavior,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  height: 1.15,
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      return Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? theme.colorScheme.primary.withValues(alpha: isDark ? 0.14 : 0.08)
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.04)
+                                  : Colors.black.withValues(alpha: 0.025)),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isActive
+                                ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                                : theme.colorScheme.outlineVariant.withValues(alpha: 0.25),
+                            width: isActive ? 1.2 : 0.8,
+                          ),
                         ),
-                      ),
-                      title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      subtitle: Text(desc, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                      trailing: trailingWidget,
-                    );
-                  },
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 54,
+                              height: 54,
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                                  alpha: isDark ? 0.5 : 0.7,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.asset(
+                                  thumbnailPath,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) => Icon(
+                                    Icons.pets_rounded,
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    desc,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      height: 1.3,
+                                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            actionWidget,
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('离开衣帽间'),
-                )
+                ),
               ],
             );
           },
@@ -4903,4 +5078,511 @@ class _BubbleTrianglePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+enum _StarterDrawPhase {
+  ready,
+  shaking,
+  roulette,
+  revealed,
+}
+
+class _StarterSkinDrawDialog extends StatefulWidget {
+  final String targetSkinId;
+  final List<Map<String, dynamic>> skins;
+  final VoidCallback onRevealConfetti;
+  final VoidCallback onConfirm;
+
+  const _StarterSkinDrawDialog({
+    required this.targetSkinId,
+    required this.skins,
+    required this.onRevealConfetti,
+    required this.onConfirm,
+  });
+
+  @override
+  State<_StarterSkinDrawDialog> createState() => _StarterSkinDrawDialogState();
+}
+
+class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
+    with TickerProviderStateMixin {
+  late AnimationController _ambientController;
+  late AnimationController _shakeController;
+  late AnimationController _revealController;
+
+  _StarterDrawPhase _phase = _StarterDrawPhase.ready;
+  int _activeIndex = 0;
+  Timer? _rouletteTimer;
+
+  static const List<int> _rouletteStepDurationsMs = [
+    65,
+    70,
+    75,
+    85,
+    95,
+    110,
+    130,
+    155,
+    185,
+    220,
+    265,
+    320,
+  ];
+
+  int get _targetIndex {
+    final idx = widget.skins.indexWhere((s) => s['id'] == widget.targetSkinId);
+    return idx >= 0 ? idx : 0;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ambientController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat();
+
+    _shakeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+
+    _revealController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 680),
+    );
+  }
+
+  @override
+  void dispose() {
+    _rouletteTimer?.cancel();
+    _ambientController.dispose();
+    _shakeController.dispose();
+    _revealController.dispose();
+    super.dispose();
+  }
+
+  void _startDrawAnimation() {
+    if (_phase != _StarterDrawPhase.ready) return;
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _phase = _StarterDrawPhase.shaking;
+    });
+
+    _shakeController.forward(from: 0.0).whenComplete(() {
+      if (!mounted) return;
+      _beginRoulette();
+    });
+  }
+
+  void _beginRoulette() {
+    final total = widget.skins.length;
+    final steps = _rouletteStepDurationsMs.length;
+    final startIndex = ((_targetIndex - (steps - 1)) % total + total) % total;
+
+    setState(() {
+      _phase = _StarterDrawPhase.roulette;
+      _activeIndex = startIndex;
+    });
+    HapticFeedback.selectionClick();
+    _scheduleRouletteStep(step: 1, currentIndex: startIndex);
+  }
+
+  void _scheduleRouletteStep({required int step, required int currentIndex}) {
+    _rouletteTimer?.cancel();
+    final delayMs = _rouletteStepDurationsMs[step - 1];
+    _rouletteTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!mounted) return;
+      final nextIndex = (currentIndex + 1) % widget.skins.length;
+      setState(() {
+        _activeIndex = nextIndex;
+      });
+      HapticFeedback.selectionClick();
+
+      if (step >= _rouletteStepDurationsMs.length - 1) {
+        // Hold briefly on the landed target skin, then pop reveal
+        _rouletteTimer = Timer(const Duration(milliseconds: 200), () {
+          if (!mounted) return;
+          _enterRevealedPhase();
+        });
+      } else {
+        _scheduleRouletteStep(step: step + 1, currentIndex: nextIndex);
+      }
+    });
+  }
+
+  void _enterRevealedPhase() {
+    setState(() {
+      _activeIndex = _targetIndex;
+      _phase = _StarterDrawPhase.revealed;
+    });
+    HapticFeedback.mediumImpact();
+    _revealController.forward(from: 0.0);
+    widget.onRevealConfetti();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final targetSkin = widget.skins[_targetIndex];
+    final currentSkin = widget.skins[_activeIndex];
+
+    return Dialog(
+      backgroundColor: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      insetPadding: _dialogInsetPadding,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.auto_awesome_rounded, color: Colors.amber.shade600, size: 22),
+                const SizedBox(width: 8),
+                const Text(
+                  '欢迎来到萌哩小屋',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Text(
+                switch (_phase) {
+                  _StarterDrawPhase.ready => '点击开启你的专属初始伙伴盲盒',
+                  _StarterDrawPhase.shaking => '正在唤醒盲盒中的萌哩伙伴…',
+                  _StarterDrawPhase.roulette => '命运轮转中，谁会来到小屋呢…',
+                  _StarterDrawPhase.revealed => '太棒啦！你的专属初始伙伴已就位',
+                },
+                key: ValueKey(_phase),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: isDark ? Colors.white70 : Colors.black54,
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // Central Animated Stage
+            _buildCentralStage(isDark, currentSkin, targetSkin),
+
+            const SizedBox(height: 18),
+
+            // Candidate strip (ready / shaking / roulette) OR revealed details
+            if (_phase != _StarterDrawPhase.revealed)
+              _buildCandidateStrip(isDark, theme)
+            else
+              _buildRevealedDetails(isDark, targetSkin),
+
+            const SizedBox(height: 20),
+
+            // Bottom Action Button
+            SizedBox(
+              width: double.infinity,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                child: _phase == _StarterDrawPhase.ready
+                    ? ElevatedButton.icon(
+                        key: const ValueKey('btn_open'),
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: const Text('开启初始伙伴', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber.shade600,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: _startDrawAnimation,
+                      )
+                    : _phase == _StarterDrawPhase.revealed
+                        ? ElevatedButton.icon(
+                            key: const ValueKey('btn_confirm'),
+                            icon: const Icon(Icons.pets_rounded, size: 18),
+                            label: const Text('开始陪伴之旅', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: theme.colorScheme.primary,
+                              foregroundColor: theme.colorScheme.onPrimary,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: widget.onConfirm,
+                          )
+                        : Container(
+                            key: const ValueKey('btn_drawing'),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              '抽取中…',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
+                                color: Colors.amber.shade700,
+                              ),
+                            ),
+                          ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCentralStage(
+    bool isDark,
+    Map<String, dynamic> currentSkin,
+    Map<String, dynamic> targetSkin,
+  ) {
+    return SizedBox(
+      width: 152,
+      height: 152,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_ambientController, _shakeController, _revealController]),
+        builder: (context, _) {
+          final ambientAngle = _ambientController.value * 2 * math.pi;
+          final floatY = _phase == _StarterDrawPhase.ready
+              ? math.sin(ambientAngle) * 5.0
+              : 0.0;
+
+          final shakeProgress = _shakeController.value;
+          final shakeAngle = _phase == _StarterDrawPhase.shaking
+              ? math.sin(shakeProgress * math.pi * 8) * 0.16 * (1.0 - shakeProgress * 0.2)
+              : 0.0;
+          final shakeScale = _phase == _StarterDrawPhase.shaking
+              ? (shakeProgress < 0.75
+                  ? 1.0 - shakeProgress * 0.12
+                  : 0.91 + (shakeProgress - 0.75) * 0.6)
+              : 1.0;
+
+          final revealPop = _phase == _StarterDrawPhase.revealed
+              ? Curves.elasticOut.transform(_revealController.value.clamp(0.0, 1.0))
+              : 1.0;
+          final revealScale = _phase == _StarterDrawPhase.revealed
+              ? 0.68 + 0.32 * revealPop
+              : 1.0;
+
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // Soft rotating halo ring
+              Transform.rotate(
+                angle: _phase == _StarterDrawPhase.roulette ? ambientAngle * 2.5 : ambientAngle,
+                child: Container(
+                  width: 138,
+                  height: 138,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.amber.withValues(
+                        alpha: _phase == _StarterDrawPhase.revealed ? 0.55 : 0.32,
+                      ),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.amber.withValues(
+                          alpha: _phase == _StarterDrawPhase.revealed ? 0.24 : 0.12,
+                        ),
+                        blurRadius: _phase == _StarterDrawPhase.revealed ? 20 : 12,
+                        spreadRadius: _phase == _StarterDrawPhase.revealed ? 2 : 0,
+                      ),
+                    ],
+                  ),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Transform.translate(
+                      offset: const Offset(0, -6),
+                      child: Icon(
+                        Icons.star_rounded,
+                        size: 14,
+                        color: Colors.amber.shade500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Center card / mystery box
+              Transform.translate(
+                offset: Offset(0, floatY),
+                child: Transform.rotate(
+                  angle: shakeAngle,
+                  child: Transform.scale(
+                    scale: shakeScale * revealScale,
+                    child: Container(
+                      width: 114,
+                      height: 114,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E293B) : Colors.amber.shade50,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.amber.withValues(alpha: 0.78),
+                          width: 2.2,
+                        ),
+                      ),
+                      child: _buildStageContent(currentSkin, targetSkin),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildStageContent(
+    Map<String, dynamic> currentSkin,
+    Map<String, dynamic> targetSkin,
+  ) {
+    if (_phase == _StarterDrawPhase.ready || _phase == _StarterDrawPhase.shaking) {
+      return Center(
+        child: Icon(
+          Icons.card_giftcard_rounded,
+          size: 52,
+          color: Colors.amber.shade600,
+        ),
+      );
+    }
+
+    final displaySkin = _phase == _StarterDrawPhase.revealed ? targetSkin : currentSkin;
+    return AnimatedSwitcher(
+      duration: Duration(milliseconds: _phase == _StarterDrawPhase.roulette ? 55 : 220),
+      transitionBuilder: (child, anim) {
+        return FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.84, end: 1.0).animate(anim),
+            child: child,
+          ),
+        );
+      },
+      child: Image.asset(
+        displaySkin['thumbnail'] as String,
+        key: ValueKey('${_phase.name}_${displaySkin['id']}'),
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => const Icon(Icons.pets_rounded, size: 48, color: Colors.amber),
+      ),
+    );
+  }
+
+  Widget _buildCandidateStrip(bool isDark, ThemeData theme) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(widget.skins.length, (i) {
+            final skin = widget.skins[i];
+            final isHighlighted = _phase == _StarterDrawPhase.roulette && i == _activeIndex;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 90),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: isHighlighted ? 42 : 36,
+              height: isHighlighted ? 42 : 36,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: isHighlighted
+                    ? Colors.amber.withValues(alpha: 0.22)
+                    : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04)),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isHighlighted
+                      ? Colors.amber.shade600
+                      : theme.colorScheme.outline.withValues(alpha: 0.2),
+                  width: isHighlighted ? 2 : 1,
+                ),
+              ),
+              child: Image.asset(
+                skin['thumbnail'] as String,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Icon(Icons.pets_rounded, size: 16),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          _phase == _StarterDrawPhase.roulette
+              ? (widget.skins[_activeIndex]['name'] as String)
+              : '共 ${widget.skins.length} 位可爱伙伴随机登场',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: _phase == _StarterDrawPhase.roulette ? FontWeight.bold : FontWeight.normal,
+            color: _phase == _StarterDrawPhase.roulette
+                ? Colors.amber.shade700
+                : (isDark ? Colors.white60 : Colors.black54),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRevealedDetails(bool isDark, Map<String, dynamic> targetSkin) {
+    final textAnim = CurvedAnimation(
+      parent: _revealController,
+      curve: const Interval(0.18, 1.0, curve: Curves.easeOutCubic),
+    );
+    return FadeTransition(
+      opacity: textAnim,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.16),
+          end: Offset.zero,
+        ).animate(textAnim),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              targetSkin['name'] as String,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17.5),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              targetSkin['desc'] as String,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white70 : Colors.black54),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.purple.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.checkroom_rounded, size: 15, color: Colors.purpleAccent),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '其他皮肤可在【衣帽间】花费 10 颗星星解锁',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.purpleAccent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

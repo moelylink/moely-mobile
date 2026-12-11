@@ -8,9 +8,11 @@ import '../utils/toast_helper.dart';
 import '../utils/cache_helper.dart';
 import '../services/url_handler_service.dart';
 import '../services/widget_service.dart';
+import '../services/kanban_service.dart';
 import '../services/user_agent_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
+import 'kanban_screen.dart';
 
 
 
@@ -46,43 +48,40 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
   }
 
   Future<void> _checkPremiumStatus() async {
-    if (WidgetService.isPlatformAndroid) {
-      final unlocked = await WidgetService.isPremiumUnlocked();
-      if (mounted) {
-        setState(() {
-          _isPremiumUnlocked = unlocked;
-          _isLoadingPremium = false;
-        });
-      }
-    } else {
-      if (mounted) {
-        setState(() {
-          _isLoadingPremium = false;
-        });
-      }
+    final unlocked = KanbanService.instance.isCustomGalleryUnlocked;
+    if (mounted) {
+      setState(() {
+        _isPremiumUnlocked = unlocked;
+        _isLoadingPremium = false;
+      });
     }
   }
 
-  Future<void> _unlockPremium() async {
+  Future<bool> _unlockCustomGalleryWithStars() async {
     if (!WidgetService.isPlatformAndroid) {
-      ToastHelper.show(context, '当前平台不支持解锁桌面小组件高级版', type: ToastType.warning);
-      return;
+      ToastHelper.show(context, '当前平台不支持添加桌面小组件', type: ToastType.warning);
+      return false;
     }
     setState(() {
       _isLoadingPremium = true;
     });
-    final success = await WidgetService.setPremiumUnlocked(true);
+    final success = await KanbanService.instance.unlockCustomGallery();
     if (mounted) {
       setState(() {
-        _isPremiumUnlocked = success;
+        _isPremiumUnlocked = KanbanService.instance.isCustomGalleryUnlocked;
         _isLoadingPremium = false;
       });
       if (success) {
-        ToastHelper.show(context, '恭喜！高级版桌宠已成功解锁！', type: ToastType.success);
+        ToastHelper.show(context, '已消耗 10 颗星星，DIY 自定义画廊解锁成功！', type: ToastType.success);
       } else {
-        ToastHelper.show(context, '解锁失败，请重试', type: ToastType.error);
+        ToastHelper.show(
+          context,
+          '萌哩小屋星星不足 ${KanbanService.customGalleryUnlockCost.toInt()} 颗，请先去小屋攒星星~',
+          type: ToastType.warning,
+        );
       }
     }
+    return success;
   }
 
   Future<void> _initRomInfoAndCheckPermission() async {
@@ -552,8 +551,83 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 15,
+                offset: const Offset(0, -5),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Icon(Icons.pets_rounded, size: 54, color: theme.colorScheme.primary),
+              const SizedBox(height: 16),
+              Text(
+                '添加萌哩小屋桌宠小组件',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '萌哩小屋桌面组件已免费开放！添加到手机桌面后可实时展示萌宠状态与互动气泡。',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  height: 1.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _handlePinWidget('PetWidgetProvider', '随机探索看板娘');
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: theme.colorScheme.primary,
+                  foregroundColor: theme.colorScheme.onPrimary,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                child: const Text('添加到手机桌面', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showGalleryUnlockOptions(BuildContext context, ThemeData theme, bool isDark) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
+          builder: (modalContext, setModalState) {
+            final currentStars = KanbanService.instance.collectedStars;
+            final requiredStars = KanbanService.customGalleryUnlockCost;
+            final hasEnoughStars = currentStars >= requiredStars;
+
             return Container(
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -582,75 +656,90 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  
-                  if (!_isPremiumUnlocked) ...[
-                    // Lock screen display
-                    Icon(Icons.lock_person_rounded, size: 54, color: theme.colorScheme.primary),
-                    const SizedBox(height: 16),
-                    Text(
-                      '解锁桌面互动看板娘',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
-                      textAlign: TextAlign.center,
+                  Icon(Icons.photo_library_rounded, size: 54, color: Colors.amber.shade600),
+                  const SizedBox(height: 16),
+                  Text(
+                    '解锁 DIY 自定义画廊',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '需要花费 ${requiredStars.toInt()} 颗萌哩小屋星星解锁！解锁后可在桌面轮播展示您的本地相册图片。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                      height: 1.5,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '解锁后可在桌面开启可爱的互动宠物角色，支持喂食、贴贴互动、状态展示等丰富特效！',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6), height: 1.5),
-                      textAlign: TextAlign.center,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.amber.withValues(alpha: 0.35)),
                     ),
-                    const SizedBox(height: 24),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.star_rounded, color: Colors.amber, size: 20),
+                        const SizedBox(width: 6),
+                        Text(
+                          '当前萌哩小屋星星：${currentStars.toStringAsFixed(1)} / ${requiredStars.toInt()}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (hasEnoughStars)
                     ElevatedButton(
                       onPressed: _isLoadingPremium
                           ? null
                           : () async {
-                              setModalState(() {}); // Force redraw inside modal to show loader
-                              await _unlockPremium();
-                              if (context.mounted) {
-                                if (_isPremiumUnlocked) {
-                                  Navigator.pop(context); // Close on success
-                                } else {
-                                  setModalState(() {}); // Redraw on error/failure
+                              setModalState(() {});
+                              final success = await _unlockCustomGalleryWithStars();
+                              if (modalContext.mounted && success) {
+                                Navigator.pop(modalContext);
+                                if (context.mounted) {
+                                  _showGalleryConfigOptions(context, theme, isDark);
                                 }
                               }
                             },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: theme.colorScheme.primary,
-                        foregroundColor: theme.colorScheme.onPrimary,
+                        backgroundColor: Colors.amber.shade700,
+                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        elevation: 3,
                       ),
                       child: _isLoadingPremium
-                          ? SizedBox(
+                          ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: theme.colorScheme.onPrimary,
-                              ),
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
-                          : const Text('立即免费解锁高级版桌宠', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  ] else ...[
-                    // Unlocked display
-                    Icon(Icons.check_circle_rounded, size: 54, color: Colors.greenAccent[700]),
-                    const SizedBox(height: 16),
-                    Text(
-                      '添加桌宠小组件 (已解锁)',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '您可以直接将其添加到您的手机桌面，并开始与可爱的萌宠互动！',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
+                          : Text(
+                              '消耗 ${requiredStars.toInt()} 颗星星解锁',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                    )
+                  else
                     ElevatedButton(
                       onPressed: () {
-                        Navigator.pop(context);
-                        _handlePinWidget('PetWidgetProvider', '随机探索看板娘');
+                        Navigator.pop(modalContext);
+                        if (!AuthService.instance.isLoggedIn || AuthService.instance.userId.isEmpty) {
+                          ToastHelper.show(context, '请先登录后进入萌哩小屋攒星星~', type: ToastType.warning);
+                          return;
+                        }
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const KanbanScreen()),
+                        );
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: theme.colorScheme.primary,
@@ -658,10 +747,9 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
-                      child: const Text('添加到手机桌面', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: const Text('星星不足，去萌哩小屋攒星星', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
-                  ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                 ],
               ),
             );
@@ -914,10 +1002,10 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
       },
       {
         'title': '随机探索看板娘',
-        'desc': '随机展示最受好评的精选画师代表作，让你的桌面瞬间充满朝气与灵动！',
+        'desc': '萌哩小屋桌面组件免费开放！在桌面实时展示萌宠动态与贴心状态。',
         'size': '2 × 2',
         'downloads': '8,500',
-        'price': _isPremiumUnlocked ? '添加' : '解锁',
+        'price': '免费添加',
         'color': const Color(0xFFFF7043),
         'icon': Icons.assistant_rounded,
         'type': 'pet_board',
@@ -927,7 +1015,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
         'desc': '支持在桌面上轮播展示您自定义选择的本地图片或收藏夹美图，随心定制您的专属桌面。',
         'size': '3 × 3',
         'downloads': '6,500',
-        'price': _isPremiumUnlocked ? '设置' : '解锁',
+        'price': _isPremiumUnlocked ? '设置' : '10⭐解锁',
         'color': const Color(0xFF66BB6A),
         'icon': Icons.photo_library_rounded,
         'type': 'custom_gallery',
@@ -1138,7 +1226,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                           _showPetWidgetOptions(context, theme, isDark);
                                         } else if (type == 'custom_gallery') {
                                           if (!_isPremiumUnlocked) {
-                                            _showPetWidgetOptions(context, theme, isDark);
+                                            _showGalleryUnlockOptions(context, theme, isDark);
                                           } else {
                                             _showGalleryConfigOptions(context, theme, isDark);
                                           }
@@ -1180,7 +1268,8 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
   void _showGalleryConfigOptions(BuildContext context, ThemeData theme, bool isDark, {int? widgetId}) async {
     final config = await WidgetService.getGalleryConfig(widgetId: widgetId);
     List<String> currentImages = List<String>.from(config['images'] ?? []);
-    String currentTitle = config['title'] ?? '自定义画廊';
+    final rawTitle = (config['title']?.toString() ?? '').trim();
+    String currentTitle = rawTitle.isNotEmpty ? rawTitle : '自定义画廊';
     int currentScale = config['scale'] ?? 6;
     
     final titleController = TextEditingController(text: currentTitle);
@@ -1446,11 +1535,13 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
         }
         
         List<String> copiedPaths = [];
-        for (final path in result.paths) {
+        final timestamp = DateTime.now().millisecondsSinceEpoch;
+        for (int i = 0; i < result.paths.length; i++) {
+          final path = result.paths[i];
           if (path != null) {
             final file = File(path);
             final fileName = file.uri.pathSegments.last;
-            final targetFile = File('${galleryDir.path}/${DateTime.now().millisecondsSinceEpoch}_$fileName');
+            final targetFile = File('${galleryDir.path}/${timestamp}_${i}_$fileName');
             await file.copy(targetFile.path);
             copiedPaths.add(targetFile.path);
           }

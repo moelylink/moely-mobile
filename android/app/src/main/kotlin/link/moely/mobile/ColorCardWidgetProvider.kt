@@ -15,12 +15,13 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import org.json.JSONArray
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 class ColorCardWidgetProvider : AppWidgetProvider() {
@@ -29,6 +30,12 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         const val TAG = "ColorCardWidget"
         const val ACTION_COPY_COLOR = "link.moely.mobile.action.COPY_COLOR"
         const val EXTRA_COLOR_HEX = "extra_color_hex"
+
+        private const val PREFS_NAME = "color_card_widget_prefs"
+        private const val KEY_AUTHOR = "last_author"
+        private const val KEY_IMAGE_ID = "last_image_id"
+        private const val KEY_PALETTE = "last_palette"
+        private const val THUMB_CACHE_FILE = "color_card_thumb.png"
 
         // Default anime harmonious color palette for fallback
         private val DEFAULT_PALETTE = listOf(
@@ -54,6 +61,7 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
                     Log.e(TAG, "Failed to copy color to clipboard", e)
                 }
             }
+            return
         }
         super.onReceive(context, intent)
     }
@@ -81,75 +89,30 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         onComplete: () -> Unit
     ) {
-        val views = RemoteViews(context.packageName, R.layout.widget_color_card)
+        // 1. Immediately push cached snapshot or default placeholder so card is always visible
+        renderInitialSnapshot(context, appWidgetManager, appWidgetId)
 
-        // Set default intent to open app
-        val defaultIntent = Intent(context, MainActivity::class.java)
-        val defaultPI = PendingIntent.getActivity(
-            context, appWidgetId * 10, defaultIntent,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        views.setOnClickPendingIntent(R.id.color_card_thumb, defaultPI)
-
-        // Render fallback default swatches first to avoid empty/black state
-        renderSwatches(context, views, appWidgetId, DEFAULT_PALETTE)
-        views.setTextViewText(R.id.color_card_author, "画师: 同步中...")
-        appWidgetManager.updateAppWidget(appWidgetId, views)
-
-        thread {
+        // 2. Fetch fresh illustration & extract palette in background
+        thread(name = "ColorCardUpdate_$appWidgetId") {
             try {
-                // 1. Try local cached wallpaper first
-                var cached = WidgetCacheManager.getAndPopCachedImage(context, isLandscape = true)
-                if (cached == null) {
-                    cached = WidgetCacheManager.getAndPopCachedImage(context, isLandscape = false)
+                if (tryUpdateFromNetwork(context, appWidgetManager, appWidgetId)) {
+                    return@thread
                 }
 
-                if (cached != null) {
-                    val bitmap = BitmapFactory.decodeFile(cached.localPath)
-                    if (bitmap != null) {
-                        applyPaletteData(context, appWidgetManager, appWidgetId, views, bitmap, cached.author, cached.id)
-                        onComplete()
-                        return@thread
-                    }
-                }
-
-                // 2. Fetch from network index.json
-                Log.i(TAG, "Fetching image for color extraction from network index.json...")
-                val url = URL("https://www.moely.link/index.json")
-                val conn = url.openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.requestMethod = "GET"
-                conn.setRequestProperty("User-Agent", getUserAgent(context))
-
-                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                    val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                    val jsonStr = reader.readText()
-                    reader.close()
-
-                    val jsonArray = JSONArray(jsonStr)
-                    if (jsonArray.length() > 0) {
-                        val randomIndex = (0 until jsonArray.length()).random()
-                        val item = jsonArray.getJSONObject(randomIndex)
-                        val id = item.optString("id", "")
-                        val author = item.optString("author", "未知画师")
-                        val imageUrl = item.optString("url", "")
-
-                        if (imageUrl.isNotEmpty()) {
-                            val imgConn = URL(imageUrl).openConnection() as HttpURLConnection
-                            imgConn.connectTimeout = 8000
-                            imgConn.readTimeout = 8000
-                            imgConn.setRequestProperty("User-Agent", getUserAgent(context))
-                            val imgBytes = imgConn.inputStream.readBytes()
-                            imgConn.inputStream.close()
-
-                            val networkBitmap = BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size)
-                            if (networkBitmap != null) {
-                                applyPaletteData(context, appWidgetManager, appWidgetId, views, networkBitmap, author, id)
-                                onComplete()
-                                return@thread
-                            }
-                        }
+                // Offline fallback: read an existing cached image file without consuming DailyImage queue
+                val offlineBmp = loadAnyExistingWidgetCacheBitmap(context)
+                if (offlineBmp != null) {
+                    try {
+                        applyPaletteData(
+                            context = context,
+                            appWidgetManager = appWidgetManager,
+                            appWidgetId = appWidgetId,
+                            bitmap = offlineBmp,
+                            author = "本地精选",
+                            imageId = ""
+                        )
+                    } finally {
+                        offlineBmp.recycle()
                     }
                 }
             } catch (e: Exception) {
@@ -160,32 +123,166 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    private fun renderInitialSnapshot(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int
+    ) {
+        val views = RemoteViews(context.packageName, R.layout.widget_color_card)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedAuthor = prefs.getString(KEY_AUTHOR, null)
+        val savedId = prefs.getString(KEY_IMAGE_ID, "") ?: ""
+        val savedPalette = prefs.getString(KEY_PALETTE, null)
+            ?.split(",")
+            ?.filter { it.startsWith("#") }
+            ?.takeIf { it.size >= 5 }
+            ?: DEFAULT_PALETTE
+
+        val thumbFile = File(context.filesDir, THUMB_CACHE_FILE)
+        val cachedThumb = if (thumbFile.exists() && thumbFile.length() > 0) {
+            BitmapFactory.decodeFile(thumbFile.absolutePath)
+        } else {
+            null
+        }
+
+        if (cachedThumb != null) {
+            views.setImageViewBitmap(R.id.color_card_thumb, cachedThumb)
+        } else {
+            views.setImageViewResource(R.id.color_card_thumb, R.drawable.widget_color_thumb_placeholder)
+        }
+
+        views.setTextViewText(
+            R.id.color_card_author,
+            if (!savedAuthor.isNullOrEmpty()) "画师: $savedAuthor" else "画师: 同步中..."
+        )
+        bindOpenIntent(context, views, appWidgetId, savedId)
+        renderSwatches(context, views, appWidgetId, savedPalette)
+        appWidgetManager.updateAppWidget(appWidgetId, views)
+    }
+
+    private fun tryUpdateFromNetwork(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int
+    ): Boolean {
+        var conn: HttpURLConnection? = null
+        try {
+            Log.i(TAG, "Fetching image for color extraction from network index.json...")
+            val url = URL("https://www.moely.link/index.json")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", getUserAgent(context))
+            }
+
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                Log.w(TAG, "index.json returned HTTP ${conn.responseCode}")
+                return false
+            }
+
+            val jsonStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            val jsonArray = JSONArray(jsonStr)
+            if (jsonArray.length() == 0) return false
+
+            val candidateIndices = (0 until jsonArray.length()).shuffled().take(3)
+            for (idx in candidateIndices) {
+                val item = jsonArray.getJSONObject(idx)
+                val id = item.optString("id", "")
+                val author = item.optString("user").ifEmpty { item.optString("author", "未知画师") }
+                val imageUrl = item.optString("urls").ifEmpty { item.optString("url", "") }
+                if (imageUrl.isEmpty()) continue
+
+                val networkBitmap = downloadSampledBitmap(context, imageUrl, 320)
+                if (networkBitmap != null) {
+                    try {
+                        applyPaletteData(
+                            context = context,
+                            appWidgetManager = appWidgetManager,
+                            appWidgetId = appWidgetId,
+                            bitmap = networkBitmap,
+                            author = author,
+                            imageId = id
+                        )
+                    } finally {
+                        networkBitmap.recycle()
+                    }
+                    return true
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Network update failed for ColorCardWidget", e)
+        } finally {
+            conn?.disconnect()
+        }
+        return false
+    }
+
+    private fun downloadSampledBitmap(context: Context, imageUrl: String, maxSize: Int): Bitmap? {
+        var imgConn: HttpURLConnection? = null
+        return try {
+            imgConn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 10000
+                setRequestProperty("User-Agent", getUserAgent(context))
+                setRequestProperty("Accept", "image/webp,image/apng,image/*,*/*;q=0.8")
+            }
+            if (imgConn.responseCode != HttpURLConnection.HTTP_OK) return null
+            val bytes = imgConn.inputStream.use { it.readBytes() }
+            decodeSampledBitmapFromBytes(bytes, maxSize)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed downloading image $imageUrl: ${e.message}")
+            null
+        } finally {
+            imgConn?.disconnect()
+        }
+    }
+
+    private fun loadAnyExistingWidgetCacheBitmap(context: Context): Bitmap? {
+        val cacheDir = File(context.filesDir, "widget_cache")
+        if (!cacheDir.exists()) return null
+        val files = cacheDir.listFiles { f -> f.isFile && f.length() > 0 } ?: return null
+        val randomFile = files.randomOrNull() ?: return null
+        return try {
+            val bytes = randomFile.readBytes()
+            decodeSampledBitmapFromBytes(bytes, 320)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decodeSampledBitmapFromBytes(bytes: ByteArray, maxDim: Int): Bitmap? {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        var sampleSize = 1
+        while (boundsOpts.outWidth / sampleSize > maxDim * 2 ||
+            boundsOpts.outHeight / sampleSize > maxDim * 2
+        ) {
+            sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+    }
+
     private fun applyPaletteData(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
-        views: RemoteViews,
         bitmap: Bitmap,
         author: String,
         imageId: String
     ) {
-        // Set rounded thumbnail
-        val thumb = createRoundedBitmap(bitmap, 48, 48, 8f)
+        val views = RemoteViews(context.packageName, R.layout.widget_color_card)
+
+        // Set high-DPI rounded thumbnail
+        val thumb = createRoundedBitmap(bitmap, 144, 144, 24f)
         views.setImageViewBitmap(R.id.color_card_thumb, thumb)
         views.setTextViewText(R.id.color_card_author, "画师: $author")
 
-        // Set thumbnail click deep link
-        if (imageId.isNotEmpty()) {
-            val clickIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                data = Uri.parse("moely://img/$imageId")
-            }
-            val clickPI = PendingIntent.getActivity(
-                context, appWidgetId * 10 + 1, clickIntent,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_UPDATE_CURRENT
-            )
-            views.setOnClickPendingIntent(R.id.color_card_thumb, clickPI)
-        }
+        bindOpenIntent(context, views, appWidgetId, imageId)
 
         // Extract 5 dominant colors
         val palette = extractColors(bitmap, 5)
@@ -196,7 +293,56 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         }
 
         renderSwatches(context, views, appWidgetId, hexList)
+        saveSnapshot(context, thumb, author, imageId, hexList)
+
         appWidgetManager.updateAppWidget(appWidgetId, views)
+        Log.i(TAG, "Updated ColorCardWidget id=$appWidgetId author=$author palette=$hexList")
+    }
+
+    private fun bindOpenIntent(
+        context: Context,
+        views: RemoteViews,
+        appWidgetId: Int,
+        imageId: String
+    ) {
+        val clickIntent = if (imageId.isNotEmpty()) {
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                data = Uri.parse("moely://img/$imageId")
+            }
+        } else {
+            Intent(context, MainActivity::class.java)
+        }
+        val clickPI = PendingIntent.getActivity(
+            context,
+            appWidgetId * 10 + 1,
+            clickIntent,
+            pendingIntentFlags()
+        )
+        views.setOnClickPendingIntent(R.id.color_card_thumb, clickPI)
+        views.setOnClickPendingIntent(R.id.color_card_header, clickPI)
+    }
+
+    private fun saveSnapshot(
+        context: Context,
+        thumb: Bitmap,
+        author: String,
+        imageId: String,
+        hexList: List<String>
+    ) {
+        try {
+            val thumbFile = File(context.filesDir, THUMB_CACHE_FILE)
+            FileOutputStream(thumbFile).use { fos ->
+                thumb.compress(Bitmap.CompressFormat.PNG, 95, fos)
+            }
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_AUTHOR, author)
+                .putString(KEY_IMAGE_ID, imageId)
+                .putString(KEY_PALETTE, hexList.joinToString(","))
+                .apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed saving color card snapshot: ${e.message}")
+        }
     }
 
     private fun renderSwatches(
@@ -216,11 +362,10 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         for (i in 0 until 5) {
             val hex = hexList.getOrElse(i) { DEFAULT_PALETTE[i] }
             val colorInt = Color.parseColor(hex)
-            val swatchBitmap = createSwatchBitmap(colorInt, 80, 50, 6f)
+            val swatchBitmap = createSwatchBitmap(colorInt, 120, 64, 12f)
 
             views.setImageViewBitmap(blockIds[i], swatchBitmap)
 
-            // Setup click to copy broadcast
             val copyIntent = Intent(context, ColorCardWidgetProvider::class.java).apply {
                 action = ACTION_COPY_COLOR
                 putExtra(EXTRA_COLOR_HEX, hex)
@@ -229,13 +374,21 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
                 context,
                 appWidgetId * 100 + i,
                 copyIntent,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_UPDATE_CURRENT
+                pendingIntentFlags()
             )
             views.setOnClickPendingIntent(blockIds[i], copyPI)
         }
     }
 
-    private fun createSwatchBitmap(color: Int, width: Int, height: Int, radiusDp: Float): Bitmap {
+    private fun pendingIntentFlags(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+    }
+
+    private fun createSwatchBitmap(color: Int, width: Int, height: Int, radiusPx: Float): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -243,12 +396,21 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
             style = Paint.Style.FILL
         }
         val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.drawRoundRect(rect, radiusDp, radiusDp, paint)
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
         return bitmap
     }
 
     private fun createRoundedBitmap(src: Bitmap, width: Int, height: Int, cornerRadius: Float): Bitmap {
-        val scaled = Bitmap.createScaledBitmap(src, width, height, true)
+        // Center-crop square before scaling so non-square artworks don't squish
+        val side = minOf(src.width, src.height)
+        val xOffset = (src.width - side) / 2
+        val yOffset = (src.height - side) / 2
+        val cropped = Bitmap.createBitmap(src, xOffset, yOffset, side, side)
+        val scaled = Bitmap.createScaledBitmap(cropped, width, height, true)
+        if (cropped !== src && cropped !== scaled) {
+            cropped.recycle()
+        }
+
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -256,6 +418,9 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, paint)
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.drawBitmap(scaled, 0f, 0f, paint)
+        if (scaled !== src) {
+            scaled.recycle()
+        }
         return output
     }
 
@@ -267,6 +432,9 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         val scaled = Bitmap.createScaledBitmap(bitmap, sampleSize, sampleSize, false)
         val pixels = IntArray(sampleSize * sampleSize)
         scaled.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+        if (scaled !== bitmap) {
+            scaled.recycle()
+        }
 
         // Count frequency of quantized colors (5 bits per channel)
         val colorCounts = mutableMapOf<Int, Int>()

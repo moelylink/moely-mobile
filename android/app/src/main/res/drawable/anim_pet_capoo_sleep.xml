@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:oneshot="false">
+    <item android:drawable="@drawable/pet_f_capoo_sleep_0" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_1" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_2" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_3" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_4" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_5" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_6" android:duration="133" />
+    <item android:drawable="@drawable/pet_f_capoo_sleep_7" android:duration="133" />
+</animation-list>

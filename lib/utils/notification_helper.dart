@@ -1,8 +1,12 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:open_filex/open_filex.dart';
-import 'package:flutter/foundation.dart';
+import '../services/url_handler_service.dart';
+import '../views/storage_management_screen.dart';
 
 class NotificationHelper {
+  static const String openDownloadManagerPayload = 'open_download_manager';
+
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
@@ -32,12 +36,17 @@ class NotificationHelper {
         initializationSettings,
         onDidReceiveNotificationResponse: (NotificationResponse response) async {
           final String? payload = response.payload;
-          if (payload != null && payload.isNotEmpty) {
-            try {
-              await OpenFilex.open(payload);
-            } catch (e) {
-              debugPrint('Failed to open file from notification tap: $e');
-            }
+          if (payload == null || payload.isEmpty) return;
+
+          if (payload == openDownloadManagerPayload) {
+            _openDownloadManager();
+            return;
+          }
+
+          try {
+            await OpenFilex.open(payload);
+          } catch (e) {
+            debugPrint('Failed to open file from notification tap: $e');
           }
         },
       );
@@ -117,13 +126,54 @@ class NotificationHelper {
     }
   }
 
-  /// Displays or updates a local notification showing download progress or completion
+  static void _openDownloadManager() {
+    final navState = UrlHandlerService.navigatorKey.currentState;
+    if (navState == null) return;
+
+    bool isTop = false;
+    navState.popUntil((route) {
+      isTop = route.settings.name == '/download_manager';
+      return true;
+    });
+
+    if (!isTop) {
+      navState.push(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: '/download_manager'),
+          builder: (_) => const DownloadManagementScreen(),
+        ),
+      );
+    }
+  }
+
+  static Future<void> _safeShow(
+    int id,
+    String title,
+    String body,
+    NotificationDetails details, {
+    String? payload,
+  }) async {
+    try {
+      await _notificationsPlugin.show(
+        id,
+        title,
+        body,
+        details,
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('Failed to show notification: $e');
+    }
+  }
+
+  /// Displays or updates a local notification showing download progress or status
   static Future<void> showDownloadNotification({
     required String filename,
     required double progress,
     String? filePath,
     bool isCompleted = false,
     bool isFailed = false,
+    bool isPaused = false,
   }) async {
     // Lazy-initialize the plugin if not already done
     if (!_initialized) {
@@ -151,7 +201,7 @@ class NotificationHelper {
         presentSound: true,
       );
 
-      await _notificationsPlugin.show(
+      await _safeShow(
         notificationId,
         '下载完成',
         filename,
@@ -183,14 +233,52 @@ class NotificationHelper {
         presentSound: true,
       );
 
-      await _notificationsPlugin.show(
+      await _safeShow(
         notificationId,
         '下载失败',
-        filename,
+        '$filename · 点击进入下载管理重试',
         NotificationDetails(
           android: androidDetails,
           iOS: iosDetails,
         ),
+        payload: openDownloadManagerPayload,
+      );
+      return;
+    }
+
+    if (isPaused) {
+      _lastProgressMap.remove(filename);
+      final int progressPercent = (progress * 100).clamp(0, 100).toInt();
+
+      final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+        'download_progress_channel',
+        '下载进度通知',
+        channelDescription: '显示文件下载的实时进度',
+        importance: Importance.low,
+        priority: Priority.low,
+        onlyAlertOnce: true,
+        showProgress: true,
+        maxProgress: 100,
+        progress: progressPercent,
+        ongoing: false,
+        autoCancel: false,
+      );
+
+      const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+        presentAlert: false,
+        presentBadge: false,
+        presentSound: false,
+      );
+
+      await _safeShow(
+        notificationId,
+        '下载已暂停 ($progressPercent%)',
+        '$filename · 点击打开下载管理',
+        NotificationDetails(
+          android: androidDetails,
+          iOS: iosDetails,
+        ),
+        payload: openDownloadManagerPayload,
       );
       return;
     }
@@ -222,14 +310,15 @@ class NotificationHelper {
       presentSound: false,
     );
 
-    await _notificationsPlugin.show(
+    await _safeShow(
       notificationId,
       '正在下载 ($progressPercent%)',
-      filename,
+      '$filename · 点击管理下载',
       NotificationDetails(
         android: androidDetails,
         iOS: iosDetails,
       ),
+      payload: openDownloadManagerPayload,
     );
   }
 }

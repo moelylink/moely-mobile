@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp"
+    android:height="90dp"
+    android:viewportWidth="300"
+    android:viewportHeight="90">
+    <!-- Moon soft glow -->
+    <path
+        android:fillColor="#26FEF08A"
+        android:pathData="M252,38 m-24,0 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0" />
+    <!-- Crescent moon -->
+    <path
+        android:fillColor="#FFFEF08A"
+        android:pathData="M256,23 A15,15 0 1,0 267,48 A12,12 0 1,1 256,23 Z" />
+    <!-- Twinkling stars -->
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M42,26 L44,31 L49,33 L44,35 L42,40 L40,35 L35,33 L40,31 Z" />
+    <path
+        android:fillColor="#CCFEF08A"
+        android:pathData="M95,48 L96.5,52 L100.5,53.5 L96.5,55 L95,59 L93.5,55 L89.5,53.5 L93.5,52 Z" />
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M168,28 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M206,56 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M68,62 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+</vector>

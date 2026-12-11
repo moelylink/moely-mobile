@@ -29,6 +29,52 @@ class _DenoisedWebScreenState extends State<DenoisedWebScreen> {
   late String _currentTitle;
   String? _currentSubtitle;
   String _currentUrl = '';
+  String? _pendingNavUrl;
+  DateTime? _pendingNavTime;
+  bool _isShowingDownloadDialog = false;
+
+  static const Set<String> _downloadExtensions = {
+    '.apk',
+    '.zip',
+    '.rar',
+    '.7z',
+    '.tar',
+    '.gz',
+    '.bz2',
+    '.xz',
+    '.tgz',
+    '.pdf',
+    '.doc',
+    '.docx',
+    '.xls',
+    '.xlsx',
+    '.ppt',
+    '.pptx',
+    '.exe',
+    '.msi',
+    '.dmg',
+    '.pkg',
+    '.deb',
+    '.rpm',
+    '.iso',
+    '.ipa',
+    '.torrent',
+    '.epub',
+    '.mobi',
+    '.azw3',
+    '.mp3',
+    '.flac',
+    '.wav',
+    '.aac',
+    '.ogg',
+    '.mp4',
+    '.mkv',
+    '.avi',
+    '.mov',
+    '.wmv',
+    '.flv',
+    '.webm',
+  };
 
   @override
   void initState() {
@@ -61,8 +107,44 @@ class _DenoisedWebScreenState extends State<DenoisedWebScreen> {
           }
         },
       )
+      ..addJavaScriptChannel(
+        'DownloadNotifier',
+        onMessageReceived: (JavaScriptMessage message) {
+          final targetUrl = message.message.trim();
+          if (mounted) {
+            _promptExternalBrowserDownload(
+              targetUrl.isNotEmpty ? targetUrl : _currentUrl,
+            );
+          }
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            final url = request.url;
+            if (_isDownloadUrl(url)) {
+              _promptExternalBrowserDownload(url);
+              return NavigationDecision.prevent;
+            }
+
+            // On Android, DownloadListener.onDownloadStart re-invokes onNavigationRequest
+            // with the same pending main-frame URL before onPageFinished fires.
+            if (request.isMainFrame &&
+                _pendingNavUrl == url &&
+                _pendingNavTime != null &&
+                DateTime.now().difference(_pendingNavTime!).inSeconds < 15) {
+              _pendingNavUrl = null;
+              _pendingNavTime = null;
+              _promptExternalBrowserDownload(url);
+              return NavigationDecision.prevent;
+            }
+
+            if (request.isMainFrame) {
+              _pendingNavUrl = url;
+              _pendingNavTime = DateTime.now();
+            }
+            return NavigationDecision.navigate;
+          },
           onProgress: (int progress) {
             setState(() {
               _progress = progress / 100.0;
@@ -80,6 +162,8 @@ class _DenoisedWebScreenState extends State<DenoisedWebScreen> {
             });
           },
           onPageFinished: (String url) {
+            _pendingNavUrl = null;
+            _pendingNavTime = null;
             setState(() {
               _isLoading = false;
               _currentUrl = url;
@@ -157,8 +241,167 @@ class _DenoisedWebScreenState extends State<DenoisedWebScreen> {
             observer.observe(titleEl, { subtree: true, characterData: true, childList: true });
           }
         } catch(e) {}
+
+        // 拦截带 download 属性或 blob: 的下载链接并引导外部浏览器打开
+        if (!window.__moelyDownloadHooked) {
+          window.__moelyDownloadHooked = true;
+          document.addEventListener('click', function(e) {
+            var anchor = e.target && e.target.closest ? e.target.closest('a') : null;
+            if (!anchor) return;
+            var rawHref = anchor.getAttribute('href') || '';
+            if (anchor.hasAttribute('download') || rawHref.indexOf('blob:') === 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (window.DownloadNotifier) {
+                window.DownloadNotifier.postMessage(anchor.href || window.location.href);
+              }
+            }
+          }, true);
+        }
       })();
     ''');
+  }
+
+  bool _isDownloadUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return false;
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('blob:') || lower.startsWith('data:')) {
+      return true;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return false;
+
+    final pathLower = uri.path.toLowerCase();
+    for (final ext in _downloadExtensions) {
+      if (pathLower.endsWith(ext)) {
+        return true;
+      }
+    }
+
+    final queryLower = uri.query.toLowerCase();
+    if (queryLower.contains('response-content-disposition=attachment') ||
+        queryLower.contains('content-disposition=attachment')) {
+      return true;
+    }
+    final downloadParam = uri.queryParameters['download']?.toLowerCase();
+    if (downloadParam == '1' || downloadParam == 'true') {
+      return true;
+    }
+
+    return false;
+  }
+
+  Future<void> _promptExternalBrowserDownload(String detectedUrl) async {
+    if (!mounted || _isShowingDownloadDialog) return;
+    _isShowingDownloadDialog = true;
+
+    final bool isBlobOrData =
+        detectedUrl.startsWith('blob:') || detectedUrl.startsWith('data:');
+    final String launchTarget = isBlobOrData
+        ? (_currentUrl.isNotEmpty ? _currentUrl : widget.url)
+        : detectedUrl;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          final theme = Theme.of(dialogContext);
+          return AlertDialog(
+            backgroundColor: theme.colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 24.0,
+              vertical: 24.0,
+            ),
+            title: Row(
+              children: [
+                Icon(
+                  Icons.open_in_browser_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 12),
+                const Text(
+                  '请在浏览器中下载',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: MediaQuery.of(dialogContext).size.width * 0.85,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '内置浏览器不支持直接下载网页文件，建议在系统浏览器中打开并完成下载：',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    launchTarget,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  '取消',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  final uri = Uri.tryParse(launchTarget);
+                  if (uri != null) {
+                    try {
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    } catch (err) {
+                      if (!mounted) return;
+                      ToastHelper.show(
+                        context,
+                        '无法使用外部浏览器打开: $err',
+                        type: ToastType.error,
+                      );
+                    }
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: theme.colorScheme.primary,
+                  foregroundColor: theme.colorScheme.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Text(
+                  '打开浏览器',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      _isShowingDownloadDialog = false;
+    }
   }
 
   Future<void> _handleBack() async {
@@ -270,20 +513,58 @@ class _DenoisedWebScreenState extends State<DenoisedWebScreen> {
                 const PopupMenuItem(
                   value: 'copy',
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Icon(Icons.copy_rounded, size: 18),
                       SizedBox(width: 10),
-                      Text('复制链接', style: TextStyle(fontSize: 13)),
+                      Text(
+                        '复制链接',
+                        strutStyle: StrutStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          forceStrutHeight: true,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        textHeightBehavior: TextHeightBehavior(
+                          applyHeightToFirstAscent: false,
+                          applyHeightToLastDescent: false,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 const PopupMenuItem(
                   value: 'open_browser',
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Icon(Icons.open_in_browser_rounded, size: 18),
                       SizedBox(width: 10),
-                      Text('在浏览器中打开', style: TextStyle(fontSize: 13)),
+                      Text(
+                        '在浏览器中打开',
+                        strutStyle: StrutStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          forceStrutHeight: true,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        textHeightBehavior: TextHeightBehavior(
+                          applyHeightToFirstAscent: false,
+                          applyHeightToLastDescent: false,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -291,10 +572,29 @@ class _DenoisedWebScreenState extends State<DenoisedWebScreen> {
                 const PopupMenuItem(
                   value: 'close',
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Icon(Icons.close_rounded, size: 18),
                       SizedBox(width: 10),
-                      Text('关闭页面', style: TextStyle(fontSize: 13)),
+                      Text(
+                        '关闭页面',
+                        strutStyle: StrutStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          forceStrutHeight: true,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        textHeightBehavior: TextHeightBehavior(
+                          applyHeightToFirstAscent: false,
+                          applyHeightToLastDescent: false,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                      ),
                     ],
                   ),
                 ),

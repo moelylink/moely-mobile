@@ -49,7 +49,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
           : _handleLogin,
       borderRadius: BorderRadius.circular(24),
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
@@ -96,7 +96,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                       ),
               ),
             ),
-            const SizedBox(width: 20),
+            const SizedBox(width: 16),
             // Right account email details
             Expanded(
               child: Column(
@@ -156,7 +156,18 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
             backgroundColor: Colors.transparent,
             elevation: 0,
           ),
-          body: ListView(
+          body: DividerTheme(
+            data: DividerThemeData(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              thickness: 0.6,
+              space: 1,
+              indent: 52,
+              endIndent: 16,
+            ),
+            child: ListTileTheme.merge(
+            horizontalTitleGap: 12,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ListView(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 120),
             children: [
               // Premium left-aligned Profile Header
@@ -207,7 +218,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         }
                       },
                     ),
-                    const Divider(height: 1, indent: 56, endIndent: 8),
+                    const Divider(height: 1),
 
                     // (2) 私信消息 (移动至云端分组)
                     ListTile(
@@ -239,7 +250,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         );
                       },
                     ),
-                    const Divider(height: 1, indent: 56, endIndent: 8),
+                    const Divider(height: 1),
 
                     // (3) 美图收藏
                     ListTile(
@@ -271,7 +282,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         );
                       },
                     ),
-                    const Divider(height: 1, indent: 56, endIndent: 8),
+                    const Divider(height: 1),
 
                     // (4) 浏览历史
                     ListTile(
@@ -347,7 +358,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         );
                       },
                     ),
-                    const Divider(height: 1, indent: 56, endIndent: 8),
+                    const Divider(height: 1),
 
                     // (5) 我的小组件
                     ListTile(
@@ -379,7 +390,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         );
                       },
                     ),
-                    const Divider(height: 1, indent: 56, endIndent: 8),
+                    const Divider(height: 1),
 
                     // (6) 萌哩小屋
                     ListTile(
@@ -403,6 +414,33 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         size: 14,
                       ),
                       onTap: () {
+                        if (!AuthService.instance.isLoggedIn ||
+                            AuthService.instance.userId.isEmpty) {
+                          showDialog(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              title: const Text('需要登录'),
+                              content: const Text('需要登录萌哩账号后才能游玩萌哩小屋。'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialogContext),
+                                  child: const Text('取消'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _handleLogin();
+                                  },
+                                  child: const Text('去登录'),
+                                ),
+                              ],
+                            ),
+                          );
+                          return;
+                        }
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -415,6 +453,8 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                 ),
               ),
             ],
+            ),
+            ),
           ),
         );
       },

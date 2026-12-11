@@ -330,6 +330,14 @@ class UrlHandlerService {
 
     // 0. Kanban routing: /kanban
     if (path.startsWith('/kanban')) {
+      if (!AuthService.instance.isLoggedIn || AuthService.instance.userId.isEmpty) {
+        ToastHelper.show(
+          navContext,
+          '需要登录才能游玩萌哩小屋',
+          type: ToastType.warning,
+        );
+        return true;
+      }
       Navigator.push(
         navContext,
         MaterialPageRoute(

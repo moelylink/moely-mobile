@@ -229,20 +229,54 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                   const PopupMenuItem(
                     value: 'count',
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Icon(Icons.sort_rounded, size: 18),
                         SizedBox(width: 8),
-                        Text('作品数排序'),
+                        Text(
+                          '作品数排序',
+                          strutStyle: StrutStyle(
+                            height: 1.2,
+                            forceStrutHeight: true,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          textHeightBehavior: TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                            applyHeightToLastDescent: false,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          style: TextStyle(
+                            height: 1.2,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                   const PopupMenuItem(
                     value: 'name',
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Icon(Icons.sort_by_alpha_rounded, size: 18),
                         SizedBox(width: 8),
-                        Text('名称排序'),
+                        Text(
+                          '名称排序',
+                          strutStyle: StrutStyle(
+                            height: 1.2,
+                            forceStrutHeight: true,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          textHeightBehavior: TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                            applyHeightToLastDescent: false,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          style: TextStyle(
+                            height: 1.2,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -255,6 +289,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Icon(
                         _selectedSort == 'count' ? Icons.sort_rounded : Icons.sort_by_alpha_rounded,
@@ -264,8 +299,21 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                       const SizedBox(width: 4),
                       Text(
                         _selectedSort == 'count' ? '作品数' : '名称',
+                        strutStyle: const StrutStyle(
+                          fontSize: 12,
+                          height: 1.2,
+                          forceStrutHeight: true,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        textHeightBehavior: const TextHeightBehavior(
+                          applyHeightToFirstAscent: false,
+                          applyHeightToLastDescent: false,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                         style: TextStyle(
                           fontSize: 12,
+                          height: 1.2,
+                          leadingDistribution: TextLeadingDistribution.even,
                           color: theme.colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),

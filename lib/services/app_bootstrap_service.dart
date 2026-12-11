@@ -13,6 +13,7 @@ import 'url_handler_service.dart';
 import 'quick_actions_service.dart';
 import 'auth_service.dart';
 import '../utils/notification_helper.dart';
+import '../utils/download_helper.dart';
 import '../utils/cache_helper.dart';
 
 class AppBootstrapService {
@@ -35,6 +36,9 @@ class AppBootstrapService {
       await Future.wait([
         NotificationHelper.init().catchError((e) {
           debugPrint('[AppBootstrapService] NotificationHelper init error: $e');
+        }),
+        DownloadHelper.loadPersistedTasks().catchError((e) {
+          debugPrint('[AppBootstrapService] DownloadHelper init error: $e');
         }),
         UserAgentService.initialize().catchError((e) {
           debugPrint('[AppBootstrapService] UserAgentService init error: $e');

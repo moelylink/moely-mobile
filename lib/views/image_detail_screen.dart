@@ -33,6 +33,7 @@ import '../widgets/moely_error_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
+import 'storage_management_screen.dart';
 import '../services/kanban_service.dart';
 
 class ImageDetailScreen extends StatefulWidget {
@@ -1039,73 +1040,156 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         ? '${_currentImage.id}_p$index.$extension'
         : '${_currentImage.id}.$extension';
 
+    final bool startInBackground = AppSettings.instance.backgroundDownloadImages;
+    final existingTask = DownloadHelper.getTaskByFilename(filename);
+    final bool alreadyRunning =
+        existingTask != null && existingTask.status == 'running';
+
     double progress = 0.0;
+    int receivedBytes = 0;
+    int totalBytes = 0;
+    bool dialogOpen = !startInBackground;
+    bool movedToBackground = startInBackground;
+    bool userCancelled = false;
     StateSetter? dialogStateSetter;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            dialogStateSetter = setDialogState;
-            return AlertDialog(
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 24.0,
-                vertical: 24.0,
-              ),
-              title: const Text(
-                '正在下载原图',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              content: SizedBox(
-                width: MediaQuery.of(context).size.width * 0.85,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 8),
-                    CircularProgressIndicator(
-                      value: progress > 0.0 ? progress : null,
-                    ),
-                    const SizedBox(height: 16),
-                    Text('${(progress * 100).toStringAsFixed(0)}% 下载中...'),
-                  ],
+
+    void showBackgroundToast({required bool startedDirectly}) {
+      final rootContext =
+          UrlHandlerService.navigatorKey.currentContext ??
+          (mounted ? context : null);
+      if (rootContext == null) return;
+      final message = alreadyRunning
+          ? '该图片已在后台下载中，可在通知栏查看进度'
+          : (startedDirectly
+                ? '已开始在后台下载，可在通知栏查看进度'
+                : '已在后台继续下载，可在通知栏查看进度');
+      ToastHelper.show(
+        rootContext,
+        message,
+        type: ToastType.info,
+        actionLabel: '下载管理',
+        onActionTap: () {
+          final navState = UrlHandlerService.navigatorKey.currentState;
+          navState?.push(
+            MaterialPageRoute(
+              settings: const RouteSettings(name: '/download_manager'),
+              builder: (_) => const DownloadManagementScreen(),
+            ),
+          );
+        },
+      );
+    }
+
+    if (startInBackground) {
+      showBackgroundToast(startedDirectly: true);
+    } else {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              dialogStateSetter = setDialogState;
+              final percentText = totalBytes > 0
+                  ? '${(progress * 100).toStringAsFixed(0)}% 下载中 (${DownloadHelper.formatBytes(receivedBytes)} / ${DownloadHelper.formatBytes(totalBytes)})'
+                  : (receivedBytes > 0
+                        ? '已下载 ${DownloadHelper.formatBytes(receivedBytes)}...'
+                        : '正在连接服务器...');
+
+              return AlertDialog(
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
                 ),
-              ),
-            );
-          },
-        );
-      },
-    );
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 24.0,
+                  vertical: 24.0,
+                ),
+                title: const Text(
+                  '正在下载原图',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                content: SizedBox(
+                  width: MediaQuery.of(context).size.width * 0.85,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 8),
+                      CircularProgressIndicator(
+                        value: progress > 0.0 ? progress : null,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        percentText,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      userCancelled = true;
+                      dialogOpen = false;
+                      Navigator.pop(dialogContext);
+                      DownloadHelper.cancelTaskByFilename(filename);
+                    },
+                    child: Text(
+                      '取消',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      movedToBackground = true;
+                      dialogOpen = false;
+                      Navigator.pop(dialogContext);
+                      showBackgroundToast(startedDirectly: false);
+                    },
+                    child: const Text('后台下载'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    }
 
     try {
       final savedPath = await DownloadHelper.downloadImage(
         downloadUrl,
         filename,
         onProgress: (received, total) {
-          if (total > 0) {
-            if (mounted && dialogStateSetter != null) {
-              dialogStateSetter!(() {
-                progress = received / total;
-              });
-            }
+          receivedBytes = received;
+          totalBytes = total;
+          if (mounted && dialogOpen && dialogStateSetter != null) {
+            dialogStateSetter!(() {
+              if (total > 0) {
+                progress = (received / total).clamp(0.0, 1.0);
+              }
+            });
           }
         },
       );
 
-      if (mounted) {
+      if (dialogOpen && mounted) {
+        dialogOpen = false;
         Navigator.pop(context); // Close dialog
-        // Reward feed for saving wallpaper
-        KanbanService.instance.earnFeed(50, '保存壁纸');
+      }
 
-        final rootContext =
-            UrlHandlerService.navigatorKey.currentContext ?? context;
+      // Reward feed for saving wallpaper
+      KanbanService.instance.earnFeed(50, '保存壁纸');
+
+      final rootContext =
+          UrlHandlerService.navigatorKey.currentContext ??
+          (mounted ? context : null);
+      if (rootContext != null) {
         ToastHelper.show(
           rootContext,
-          '图片下载成功',
+          movedToBackground ? '后台图片下载完成' : '图片下载成功',
           type: ToastType.success,
           actionLabel: '打开',
           onActionTap: () async {
@@ -1118,10 +1202,22 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (dialogOpen && mounted) {
+        dialogOpen = false;
         Navigator.pop(context); // Close dialog
-        final rootContext =
-            UrlHandlerService.navigatorKey.currentContext ?? context;
+      }
+      final rootContext =
+          UrlHandlerService.navigatorKey.currentContext ??
+          (mounted ? context : null);
+      if (rootContext == null) return;
+
+      if (e is DownloadCancelledException || userCancelled) {
+        ToastHelper.show(rootContext, '已取消下载', type: ToastType.info);
+      } else if (e is DownloadPausedException) {
+        if (!movedToBackground) {
+          ToastHelper.show(rootContext, '下载已暂停', type: ToastType.info);
+        }
+      } else {
         ToastHelper.show(rootContext, '下载失败: $e', type: ToastType.error);
       }
     }
@@ -1478,10 +1574,12 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         ? '${_currentImage.id}_p$index.$extension'
         : '${_currentImage.id}.$extension';
 
+    bool dialogOpen = true;
+    bool userCancelled = false;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         insetPadding: const EdgeInsets.symmetric(
@@ -1505,6 +1603,20 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
             ],
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              userCancelled = true;
+              dialogOpen = false;
+              Navigator.pop(dialogContext);
+              DownloadHelper.cancelTaskByFilename(filename);
+            },
+            child: Text(
+              '取消',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
       ),
     );
 
@@ -1517,18 +1629,28 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
       final success = await WallpaperService.setWallpaper(savedPath, type);
 
-      if (mounted) {
+      if (dialogOpen && mounted) {
+        dialogOpen = false;
         Navigator.pop(context); // Close dialog
-        if (success) {
-          // Reward feed for setting wallpaper
-          KanbanService.instance.earnFeed(50, '设置壁纸');
-          _showNotification('壁纸设置成功！', type: 'success');
-        }
+      }
+      if (mounted && success) {
+        // Reward feed for setting wallpaper
+        KanbanService.instance.earnFeed(50, '设置壁纸');
+        _showNotification('壁纸设置成功！', type: 'success');
       }
     } catch (e) {
-      if (mounted) {
+      if (dialogOpen && mounted) {
+        dialogOpen = false;
         Navigator.pop(context); // Close dialog
-        _showNotification('设置壁纸失败: $e', type: 'error');
+      }
+      if (mounted) {
+        if (e is DownloadCancelledException || userCancelled) {
+          _showNotification('已取消设置壁纸', type: 'info');
+        } else if (e is DownloadPausedException) {
+          _showNotification('下载已暂停', type: 'info');
+        } else {
+          _showNotification('设置壁纸失败: $e', type: 'error');
+        }
       }
     }
   }

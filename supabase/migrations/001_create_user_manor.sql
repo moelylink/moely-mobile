@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.user_manor (
   current_skin text NOT NULL DEFAULT 'capoo',
   unlocked_skins jsonb NOT NULL DEFAULT '[]'::jsonb,
   gourmet_inventory jsonb NOT NULL DEFAULT '{"fish": 2, "pudding": 1, "cake": 1}'::jsonb,
+  is_custom_gallery_unlocked boolean NOT NULL DEFAULT false,
   last_claim_date text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()

@@ -29,6 +29,7 @@ class AppSettings extends ChangeNotifier {
   bool _showJumpConfirmation = true;
   bool _browseInApp = true;
   String _downloadPath = '';
+  bool _backgroundDownloadImages = false;
   bool _enableOverscrollRandom = true;
   bool _enableInfiniteScroll = false;
   bool _showGridImageInfo = true;
@@ -78,6 +79,7 @@ class AppSettings extends ChangeNotifier {
   bool get showJumpConfirmation => _showJumpConfirmation;
   bool get browseInApp => _browseInApp;
   String get downloadPath => _downloadPath;
+  bool get backgroundDownloadImages => _backgroundDownloadImages;
   bool get enableOverscrollRandom => _enableOverscrollRandom;
   bool get enableInfiniteScroll => _enableInfiniteScroll;
   bool get showGridImageInfo => _showGridImageInfo;
@@ -139,6 +141,9 @@ class AppSettings extends ChangeNotifier {
         }
         if (data['downloadPath'] != null) {
           _downloadPath = data['downloadPath'];
+        }
+        if (data['backgroundDownloadImages'] != null) {
+          _backgroundDownloadImages = data['backgroundDownloadImages'] == true;
         }
         if (data['enableOverscrollRandom'] != null) {
           _enableOverscrollRandom = data['enableOverscrollRandom'];
@@ -245,6 +250,7 @@ class AppSettings extends ChangeNotifier {
         'showJumpConfirmation': _showJumpConfirmation,
         'browseInApp': _browseInApp,
         'downloadPath': _downloadPath,
+        'backgroundDownloadImages': _backgroundDownloadImages,
         'enableOverscrollRandom': _enableOverscrollRandom,
         'enableInfiniteScroll': _enableInfiniteScroll,
         'showGridImageInfo': _showGridImageInfo,
@@ -367,6 +373,12 @@ class AppSettings extends ChangeNotifier {
 
   void setDownloadPath(String path) {
     _downloadPath = path;
+    save();
+    notifyListeners();
+  }
+
+  void setBackgroundDownloadImages(bool enabled) {
+    _backgroundDownloadImages = enabled;
     save();
     notifyListeners();
   }

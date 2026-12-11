@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp"
+    android:height="90dp"
+    android:viewportWidth="300"
+    android:viewportHeight="90">
+    <!-- Soft sun glow -->
+    <path
+        android:fillColor="#33FDE047"
+        android:pathData="M254,40 m-26,0 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0" />
+    <!-- Sun core -->
+    <path
+        android:fillColor="#FFFACC15"
+        android:pathData="M254,40 m-15,0 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0" />
+    <!-- Cloud 1 -->
+    <path
+        android:fillColor="#D9FFFFFF"
+        android:pathData="M34,46 C26,46 21,40 23,33 C25,27 31,24 37,26 C40,20 48,18 54,22 C59,25 61,31 60,36 C65,37 68,42 66,46 C64,49 60,50 56,50 L36,50 C35,50 34,46 34,46 Z" />
+    <!-- Cloud 2 -->
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M126,64 C120,64 116,60 118,54 C119,50 124,48 128,49 C131,44 137,43 142,46 C146,48 147,53 146,56 C150,57 152,61 150,64 L126,64 Z" />
+</vector>

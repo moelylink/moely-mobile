@@ -396,11 +396,26 @@ class MainActivity : FlutterActivity() {
                     val assetPath = call.argument<String>("assetPath") ?: "assets/pet/capoo/play.webp"
                     val emoji = call.argument<String>("emoji") ?: "🐱"
                     val bubbleText = call.argument<String>("bubbleText") ?: ""
-                    prefs.edit()
-                        .putString("flutter.pet_asset_path", assetPath)
-                        .putString("flutter.pet_emoji", emoji)
-                        .putString("flutter.pet_bubble_text", bubbleText)
-                        .apply()
+                    val skin = call.argument<String>("skin")
+                    val stateIndex = call.argument<Int>("stateIndex")
+                    val isHungry = call.argument<Boolean>("isHungry")
+                    val level = call.argument<Int>("level")
+                    val exp = call.argument<Int>("exp")
+                    val feedStock = call.argument<Int>("feedStock")
+                    val collectedStars = call.argument<String>("collectedStars")
+
+                    prefs.edit().apply {
+                        putString("flutter.pet_asset_path", assetPath)
+                        putString("flutter.pet_emoji", emoji)
+                        putString("flutter.pet_bubble_text", bubbleText)
+                        if (skin != null) putString("flutter.pet_skin", skin)
+                        if (stateIndex != null) putInt("flutter.pet_state_index", stateIndex)
+                        if (isHungry != null) putBoolean("flutter.pet_is_hungry", isHungry)
+                        if (level != null) putInt("flutter.pet_level", level)
+                        if (exp != null) putInt("flutter.pet_exp", exp)
+                        if (feedStock != null) putInt("flutter.pet_feed_stock", feedStock)
+                        if (collectedStars != null) putString("flutter.pet_collected_stars", collectedStars)
+                    }.apply()
                     
                     // Trigger widgets update
                     val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
@@ -415,13 +430,30 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "consumePendingPetWidgetActions" -> {
+                    val pendingTouches = prefs.getInt("flutter.pet_pending_touches", 0)
+                    val pendingFeed = prefs.getBoolean("flutter.pet_pending_feed", false)
+                    val pendingFeedAt = prefs.getLong("flutter.pet_pending_feed_at", 0L)
+                    if (pendingTouches > 0 || pendingFeed) {
+                        prefs.edit()
+                            .putInt("flutter.pet_pending_touches", 0)
+                            .putBoolean("flutter.pet_pending_feed", false)
+                            .putLong("flutter.pet_pending_feed_at", 0L)
+                            .apply()
+                    }
+                    result.success(mapOf(
+                        "pendingTouches" to pendingTouches,
+                        "pendingFeed" to pendingFeed,
+                        "pendingFeedAt" to pendingFeedAt
+                    ))
+                }
                 "setGalleryImages" -> {
                     val images = call.argument<List<String>>("images") ?: emptyList()
                     val widgetId = call.argument<Int>("widgetId") ?: -1
                     val title = call.argument<String>("title") ?: ""
                     val scale = call.argument<Int>("scale") ?: 6
                     
-                    val imagesString = images.joinToString(",")
+                    val imagesString = org.json.JSONArray(images).toString()
                     
                     if (widgetId != -1) {
                         prefs.edit()
@@ -448,26 +480,28 @@ class MainActivity : FlutterActivity() {
                     } else {
                         appWidgetManager.getAppWidgetIds(galleryProvider)
                     }
-                    val galleryIntent = Intent(applicationContext, GalleryWidgetProvider::class.java).apply {
-                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, galleryIds)
+                    if (galleryIds != null && galleryIds.isNotEmpty()) {
+                        val galleryIntent = Intent(applicationContext, GalleryWidgetProvider::class.java).apply {
+                            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, galleryIds)
+                        }
+                        sendBroadcast(galleryIntent)
                     }
-                    sendBroadcast(galleryIntent)
 
                     result.success(true)
                 }
                 "getGalleryImages" -> {
                     val widgetId = call.argument<Int>("widgetId") ?: -1
                     
-                    val imagesString = if (widgetId != -1) {
-                        prefs.getString("flutter.gallery_images_$widgetId", "")?.takeIf { it.isNotEmpty() }
-                            ?: prefs.getString("flutter.gallery_images", "") ?: ""
+                    val imagesString = if (widgetId != -1 && prefs.contains("flutter.gallery_images_$widgetId")) {
+                        prefs.getString("flutter.gallery_images_$widgetId", "") ?: ""
                     } else {
                         prefs.getString("flutter.gallery_images", "") ?: ""
                     }
                     
                     val title = if (widgetId != -1) {
-                        prefs.getString("flutter.gallery_title_$widgetId", "")?.takeIf { it.isNotEmpty() }
+                        prefs.getString("flutter.widget_custom_name_$widgetId", "")?.takeIf { it.isNotEmpty() }
+                            ?: prefs.getString("flutter.gallery_title_$widgetId", "")?.takeIf { it.isNotEmpty() }
                             ?: prefs.getString("flutter.gallery_title", "") ?: ""
                     } else {
                         prefs.getString("flutter.gallery_title", "") ?: ""
@@ -480,11 +514,7 @@ class MainActivity : FlutterActivity() {
                         prefs.getInt("flutter.gallery_scale", 6)
                     }
                     
-                    val imagesList = if (imagesString.isEmpty()) {
-                        emptyList<String>()
-                    } else {
-                        imagesString.split(",").filter { it.isNotEmpty() }
-                    }
+                    val imagesList = GalleryWidgetProvider.parseImageList(imagesString)
                     
                     val configMap = mapOf(
                         "images" to imagesList,
