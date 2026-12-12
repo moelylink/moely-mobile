@@ -40,13 +40,6 @@
      transition: transform 1s;
 }
 
-#carousel.panels-backface-invisible figure {
-     -webkit-backface-visibility: hidden;
-     -moz-backface-visibility: hidden;
-     -o-backface-visibility: hidden;
-     backface-visibility: hidden;
-}
-
 #carousel figure {
      display: block;
      position: absolute;
@@ -71,9 +64,4 @@
      -moz-transition: opacity 1s, -moz-transform 1s;
      -o-transition: opacity 1s, -o-transform 1s;
      transition: opacity 1s, transform 1s;
-}
-
-#apps-craft-screent-short-carousel figure img {
-      max-width: 100%;
-      max-height: 100%;
 }
