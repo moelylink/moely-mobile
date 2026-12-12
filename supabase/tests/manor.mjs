@@ -21,7 +21,7 @@ try {
     create function auth.uid() returns uuid language sql as 'select current_setting(''request.user_id'')::uuid';
     grant usage on schema auth to authenticated;`);
   await migrate('001_create_user_manor.sql');
-  await db.exec(`insert into user_manor(user_id,level,feed_stock,collected_stars) values ('${a}',9,100,25)`);
+  await db.exec(`insert into user_manor(user_id,level,feed_stock,collected_stars) values ('${a}',9,100,50)`);
   await migrate('002_manor_actions.sql');
   await login(a);
   const s = await claim();
@@ -42,7 +42,7 @@ try {
   await Promise.all([run('wallpaper',null,{},key),run('wallpaper',null,{},key),run('wallpaper')]);
   assert.equal((await claim()).feed_stock,100);
   assert.equal((await run('study',null,{steps:25})).steps,20);
-  for (const [kind,item] of [['daily'],['buy','speed'],['speed'],['buy','double'],['buy','250'],['double_feed'],['buy','gourmet'],['gourmet','fish'],['unlock','salary'],['select_skin','salary'],['gallery'],['wheel']]) {
+  for (const [kind,item] of [['daily'],['buy','speed'],['speed'],['buy','double'],['buy','200'],['double_feed'],['buy','gourmet'],['gourmet','fish'],['unlock','salary'],['select_skin','salary'],['gallery'],['wallpaper'],['wheel']]) {
     const prev=await claim();
     const result=await run(kind,prev.updated_at,{item});
     assert.equal(result.status,'ok',kind);

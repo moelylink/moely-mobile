@@ -307,6 +307,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           child: ListTile(
+                            horizontalTitleGap: 8,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                             leading: CircleAvatar(
                               radius: 24,

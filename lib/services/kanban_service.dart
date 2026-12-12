@@ -40,8 +40,10 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     'link.moely.mobile/widget',
   );
   KanbanState _currentState = KanbanState.idle;
+  static const int dailyWallpaperRewardLimit = 3;
   int _dailyTouches = 0;
   int _dailyTouchExp = 0;
+  int _dailyWallpaperRewards = 0;
   String _lastTouchDate = '';
   String _currentBubbleText = '你好呀，今天又是美好的一天！';
 
@@ -119,8 +121,8 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     'shuitun',
     'shengnv',
   ];
-  static const double skinUnlockCost = 10.0;
-  static const double customGalleryUnlockCost = 10.0;
+  static const double skinUnlockCost = 20.0;
+  static const double customGalleryUnlockCost = 20.0;
 
   String _currentSkin = 'capoo';
   List<String> _unlockedSkins = ['capoo'];
@@ -133,6 +135,8 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
   KanbanState get currentState => _currentState;
   int get dailyTouches => _lastTouchDate == _day ? _dailyTouches : 0;
   int get dailyTouchExp => _lastTouchDate == _day ? _dailyTouchExp : 0;
+  int get dailyWallpaperRewards =>
+      _lastTouchDate == _day ? _dailyWallpaperRewards : 0;
   String get currentBubbleText => _currentBubbleText;
 
   int get feedStock => _feedStock;
@@ -385,6 +389,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     _lastTouchDate = data['day'] ?? '';
     _dailyTouches = data['touches'] ?? 0;
     _dailyTouchExp = data['touchExp'] ?? 0;
+    _dailyWallpaperRewards = data['wallpaperRewards'] ?? 0;
     _currentBubbleText = data['bubble'] ?? '你好呀，今天又是美好的一天！';
     _resetDay();
   }
@@ -392,7 +397,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
   void _resetDay() {
     if (_day != _lastTouchDate) {
       _lastTouchDate = _day;
-      _dailyTouchExp = _dailyTouches = 0;
+      _dailyTouchExp = _dailyTouches = _dailyWallpaperRewards = 0;
     }
   }
 
@@ -406,6 +411,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
       'day': _lastTouchDate,
       'touches': _dailyTouches,
       'touchExp': _dailyTouchExp,
+      'wallpaperRewards': _dailyWallpaperRewards,
       'bubble': _currentBubbleText,
     },
     _pending,
@@ -583,6 +589,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
       } else {
         _warning = switch (code) {
           'already_claimed' => '今天已经签到过了',
+          'daily_limit' => '今日壁纸奖励已达上限（每天最多 3 次）',
           'conflict' => '云端数据已更新，请重新操作',
           'cancelled' => '上次操作未完成，未扣费',
           _ => '资源不足或操作条件已改变，请重试',
@@ -728,14 +735,21 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
         _currentBubbleText = '吃饱啦！成长经验已到账~';
       case 'study':
       case 'sleep':
-        _stateStartTime = DateTime.parse(op.payload['until']);
-        _currentBubbleText =
-            '收获了 ${(res['steps'] / 10).toStringAsFixed(1)} 颗星星 ⭐！';
-        if (op.type == 'study' && _feedStock < 5) {
-          _idle(at);
-          _currentBubbleText = '饲料不足，萌哩暂停了学习模式~';
-        } else if (op.payload['wake'] != null) {
-          _idle(DateTime.parse(op.payload['wake']));
+        if (op.payload['switched'] != true) {
+          _stateStartTime = DateTime.parse(op.payload['until']);
+          final earned = res['steps'] * (op.type == 'study' ? 0.05 : 0.1);
+          _currentBubbleText =
+              '收获了 ${earned.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')} 颗星星 ⭐！';
+          if (op.type == 'study' && _feedStock < 5) {
+            _idle(at);
+            _currentBubbleText = '饲料不足，萌哩暂停了学习模式~';
+          } else if (op.payload['wake'] != null) {
+            _idle(DateTime.parse(op.payload['wake']));
+          }
+        } else {
+          final earned = res['steps'] * (op.type == 'study' ? 0.05 : 0.1);
+          _currentBubbleText =
+              '收获了 ${earned.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')} 颗星星 ⭐！';
         }
       case 'speed':
         if (_currentState == KanbanState.eating) {
@@ -745,7 +759,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
         }
         _currentBubbleText = '使用加速卡，活动推进了 1 小时！';
       case 'daily':
-        _currentBubbleText = '签到成功！领取了 100g 饲料！';
+        _currentBubbleText = '签到成功！领取了 50g 饲料！';
       case 'gourmet':
         _currentBubbleText = '美食真好吃！星星和经验已到账~';
       case 'select_skin':
@@ -820,8 +834,71 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     return result;
   }
 
-  Future<bool> updateState(KanbanState next) async =>
-      await _act('state', next: next) != null;
+  Future<bool> updateState(KanbanState next) async {
+    if (_busy || _owner.isEmpty) return false;
+    if (_status != ManorStatus.loaded) {
+      _warning = _status == ManorStatus.offline ? _offline : '请先进入小屋领取初始伙伴';
+      notifyListeners();
+      return false;
+    }
+    if (_currentState == KanbanState.eating || next == KanbanState.eating) {
+      return false;
+    }
+    if (next == KanbanState.studying && _feedStock < 5) return false;
+    if (next == KanbanState.sleeping && !isSleepTime) return false;
+
+    final epoch = _epoch;
+    _warning = null;
+
+    if (_currentState != next) {
+      // Queue any elapsed steps from the previous study/sleep session before switching
+      if (_currentState == KanbanState.studying ||
+          _currentState == KanbanState.sleeping) {
+        final now = nowTime;
+        final sleep = _currentState == KanbanState.sleeping;
+        final wake = sleep ? _wake : null;
+        final done = wake != null && !now.isBefore(wake);
+        final end = done ? wake : now;
+        final step = (_stepSeconds * 1e6).ceil();
+        final steps = math.min(
+          10000,
+          end.difference(_stateStartTime!).inMicroseconds ~/ step,
+        );
+        if (steps > 0) {
+          _pending.add(
+            ManorAction(
+              sleep ? 'sleep' : 'study',
+              payload: {
+                'steps': steps,
+                'until': _stateStartTime!
+                    .add(Duration(microseconds: steps * step))
+                    .toIso8601String(),
+                'switched': true,
+              },
+            ),
+          );
+        }
+      }
+
+      _currentState = next;
+      _stateStartTime = nowTime;
+      _currentBubbleText = switch (next) {
+        KanbanState.studying => '开始认真学习，努力赚取星星！',
+        KanbanState.sleeping => '萌哩钻进被窝，晚安~',
+        _ => '萌哩来到客厅休息玩耍啦！',
+      };
+      // Update UI immediately without waiting for disk/network I/O
+      notifyListeners();
+    }
+
+    await _guard(epoch, () async {
+      await _save();
+      if (_pending.isNotEmpty && _status == ManorStatus.loaded) {
+        await _drain(epoch);
+      }
+    });
+    return epoch == _epoch;
+  }
   Future<bool> claimDailyFeed() async => await _act('daily') != null;
   Future<bool> feedMascot() async => await _act('feed') != null;
   Future<bool> useSpeedCard() async => await _act('speed') != null;
@@ -839,11 +916,16 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
       await _act('unlock', item: skin) != null;
   Future<bool> selectSkin(String skin) async =>
       await _act('select_skin', item: skin) != null;
-  Future<GourmetItem?> buyRandomGourmetWithStars() async {
+  Future<List<GourmetItem>?> buyRandomGourmetWithStars() async {
     final res = await _act('buy', item: 'gourmet');
-    return res == null
-        ? null
-        : allGourmets.firstWhere((g) => g.id == res['item']);
+    if (res == null) return null;
+    final rawItems = res['items'] as List?;
+    final ids = rawItems != null
+        ? rawItems.map((e) => e.toString()).toList()
+        : (res['item'] != null ? [res['item'].toString()] : <String>[]);
+    return ids
+        .map((id) => allGourmets.firstWhere((g) => g.id == id))
+        .toList();
   }
 
   Future<ManorData?> spinLuckyWheel() async {
@@ -862,6 +944,9 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       if (_pending.any((a) => a.id == id)) return;
+      _resetDay();
+      if (_dailyWallpaperRewards >= dailyWallpaperRewardLimit) return;
+      _dailyWallpaperRewards++;
       _pending.add(op);
       await _save();
       if (owner == _owner) {

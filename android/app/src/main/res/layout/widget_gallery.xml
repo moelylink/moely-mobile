@@ -28,39 +28,34 @@
             android:visibility="gone"
             android:contentDescription="Custom Gallery Image Fit" />
 
-        <!-- Navigation Buttons -->
-        <TextView
+        <!-- Invisible Edge Navigation Zones -->
+        <ImageView
             android:id="@+id/btn_prev"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="56dp"
+            android:layout_height="match_parent"
             android:layout_alignParentLeft="true"
-            android:layout_centerVertical="true"
-            android:layout_marginLeft="8dp"
-            android:background="#66000000"
-            android:gravity="center"
-            android:text="◀"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:layout_alignParentTop="true"
+            android:layout_above="@id/gallery_bottom_bar"
+            android:background="@android:color/transparent"
             android:clickable="true"
-            android:focusable="true" />
+            android:focusable="true"
+            android:contentDescription="上一张" />
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_next"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="56dp"
+            android:layout_height="match_parent"
             android:layout_alignParentRight="true"
-            android:layout_centerVertical="true"
-            android:layout_marginRight="8dp"
-            android:background="#66000000"
-            android:gravity="center"
-            android:text="▶"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:layout_alignParentTop="true"
+            android:layout_above="@id/gallery_bottom_bar"
+            android:background="@android:color/transparent"
             android:clickable="true"
-            android:focusable="true" />
+            android:focusable="true"
+            android:contentDescription="下一张" />
 
         <!-- Bottom Semi-transparent Overlay -->
         <RelativeLayout
+            android:id="@+id/gallery_bottom_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"

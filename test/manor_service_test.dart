@@ -81,7 +81,8 @@ class TestCloud extends ManorCloud {
       case 'sleep':
         result['steps'] = action.payload['steps'];
         data['collected_stars'] =
-            (data['collected_stars'] ?? 0) + result['steps'] / 10;
+            (data['collected_stars'] ?? 0) +
+            result['steps'] * (action.type == 'study' ? 0.05 : 0.1);
         if (action.type == 'study') data['feed_stock'] -= result['steps'] * 5;
       case 'wheel':
         data['feed_stock'] -= 50;
@@ -235,7 +236,7 @@ void main() {
       cloud.now = cloud.now.add(const Duration(days: 2));
       await service.pullFromCloud(force: true);
       expect(service.currentState, KanbanState.idle);
-      expect(service.collectedStars, 1.2);
+      expect(service.collectedStars, closeTo(1.1, 1e-9));
     },
   );
   test(

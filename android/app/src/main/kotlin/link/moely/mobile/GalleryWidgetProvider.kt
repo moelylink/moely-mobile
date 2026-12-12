@@ -30,8 +30,123 @@ class GalleryWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV = "link.moely.mobile.action.GALLERY_PREV"
         const val ACTION_NEXT = "link.moely.mobile.action.GALLERY_NEXT"
         private const val MAX_BITMAP_DIM = 600
+        private const val CACHE_DIR_NAME = "gallery_widget_cache"
+        private const val BROADCAST_WATCHDOG_MS = 9500L
 
         private val requestSequences = ConcurrentHashMap<Int, AtomicInteger>()
+
+        fun getPersistentCacheDir(context: Context): File {
+            val dir = File(context.filesDir, CACHE_DIR_NAME)
+            if (!dir.exists()) {
+                dir.mkdirs()
+            }
+            return dir
+        }
+
+        fun prefetchImagesAsync(context: Context, imageUrls: List<String>) {
+            val remoteUrls = imageUrls.filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
+            if (remoteUrls.isEmpty()) return
+            val appContext = context.applicationContext
+            thread(name = "GalleryPrefetch") {
+                for (url in remoteUrls) {
+                    try {
+                        ensureUrlImageCached(appContext, url)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "[GalleryWidgetProvider] Prefetch failed for $url: ${t.message}")
+                    }
+                }
+            }
+        }
+
+        private fun ensureUrlImageCached(context: Context, urlString: String): File? {
+            val cacheDir = getPersistentCacheDir(context)
+            val cacheKey = "${sha256(urlString)}.img"
+            val cacheFile = File(cacheDir, cacheKey)
+            if (cacheFile.exists() && cacheFile.length() > 0L) {
+                return cacheFile
+            }
+
+            // Migrate legacy cache file from cacheDir if present
+            val legacyFile = File(File(context.cacheDir, CACHE_DIR_NAME), cacheKey)
+            if (legacyFile.exists() && legacyFile.length() > 0L) {
+                try {
+                    legacyFile.copyTo(cacheFile, overwrite = true)
+                    legacyFile.delete()
+                    if (cacheFile.exists() && cacheFile.length() > 0L) {
+                        return cacheFile
+                    }
+                } catch (_: Throwable) {
+                    // Fallback to network download below
+                }
+            }
+
+            var connection: HttpURLConnection? = null
+            val tempFile = File(cacheDir, "${sha256(urlString)}.tmp.${Thread.currentThread().id}")
+            try {
+                var url = URL(urlString)
+                var redirectCount = 0
+                val maxRedirects = 5
+
+                while (redirectCount < maxRedirects) {
+                    connection = url.openConnection() as HttpURLConnection
+                    connection.connectTimeout = 4000
+                    connection.readTimeout = 4500
+                    connection.instanceFollowRedirects = true
+                    connection.setRequestProperty("User-Agent", getUserAgent(context))
+                    connection.setRequestProperty("Accept", "image/webp,image/apng,image/*,*/*;q=0.8")
+
+                    val status = connection.responseCode
+                    if (status == HttpURLConnection.HTTP_MOVED_TEMP ||
+                        status == HttpURLConnection.HTTP_MOVED_PERM ||
+                        status == 307 || status == 308
+                    ) {
+                        var newUrl = connection.getHeaderField("Location")
+                        if (newUrl != null) {
+                            if (newUrl.startsWith("/")) {
+                                newUrl = url.protocol + "://" + url.host + newUrl
+                            }
+                            url = URL(newUrl)
+                            redirectCount++
+                            connection.disconnect()
+                            continue
+                        }
+                    }
+                    if (status !in 200..299) {
+                        Log.w(TAG, "[GalleryWidgetProvider] HTTP $status for $urlString")
+                        connection.disconnect()
+                        return null
+                    }
+                    break
+                }
+
+                val inputStream = connection?.inputStream ?: return null
+                inputStream.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                connection.disconnect()
+
+                if (tempFile.exists() && tempFile.length() > 0L) {
+                    if (cacheFile.exists()) cacheFile.delete()
+                    if (tempFile.renameTo(cacheFile)) {
+                        return cacheFile
+                    }
+                }
+                if (tempFile.exists()) tempFile.delete()
+                return null
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                connection?.disconnect()
+                if (tempFile.exists()) tempFile.delete()
+                return null
+            }
+        }
+
+        private fun sha256(input: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
 
         fun parseImageList(raw: String): List<String> {
             val trimmed = raw.trim()
@@ -55,8 +170,16 @@ class GalleryWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         Log.i(TAG, "[GalleryWidgetProvider] onUpdate triggered. widgetIds count=${appWidgetIds.size}: ${appWidgetIds.joinToString()}")
+        if (appWidgetIds.isEmpty()) return
+
+        val finishBroadcast = finishGoAsyncWithWatchdog(goAsync(), BROADCAST_WATCHDOG_MS)
+        val remaining = AtomicInteger(appWidgetIds.size)
         for (appWidgetId in appWidgetIds) {
-            updateWidgetState(context, appWidgetManager, appWidgetId)
+            updateWidgetState(context, appWidgetManager, appWidgetId) {
+                if (remaining.decrementAndGet() == 0) {
+                    finishBroadcast()
+                }
+            }
         }
     }
 
@@ -97,21 +220,21 @@ class GalleryWidgetProvider : AppWidgetProvider() {
         }
 
         var currentIndex = prefs.getInt("flutter.gallery_current_index_$appWidgetId", 0)
-        val pendingResult = goAsync()
+        val finishBroadcast = finishGoAsyncWithWatchdog(goAsync(), BROADCAST_WATCHDOG_MS)
         currentIndex = if (action == ACTION_PREV) {
             if (currentIndex - 1 < 0) imagesList.size - 1 else (currentIndex - 1) % imagesList.size
         } else {
             (currentIndex + 1) % imagesList.size
         }
-        prefs.edit().putInt("flutter.gallery_current_index_$appWidgetId", currentIndex).apply()
-        updateWidgetState(context, appWidgetManager, appWidgetId, pendingResult)
+        prefs.edit().putInt("flutter.gallery_current_index_$appWidgetId", currentIndex).commit()
+        updateWidgetState(context, appWidgetManager, appWidgetId, finishBroadcast)
     }
 
     private fun updateWidgetState(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
-        pendingResult: BroadcastReceiver.PendingResult? = null
+        onComplete: () -> Unit = {}
     ) {
         val isUnlocked = isPremiumUnlocked(context)
         val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -132,7 +255,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
             val pendingIntent = PendingIntent.getActivity(context, 20, launchIntent, flag)
             views.setOnClickPendingIntent(R.id.lock_overlay, pendingIntent)
             appWidgetManager.updateAppWidget(appWidgetId, views)
-            pendingResult?.finish()
+            onComplete()
             return
         }
 
@@ -192,7 +315,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(R.id.gallery_image_fit, 0)
             views.setTextViewText(R.id.gallery_indicator, "无照片")
             appWidgetManager.updateAppWidget(appWidgetId, views)
-            pendingResult?.finish()
+            onComplete()
             return
         }
 
@@ -201,10 +324,11 @@ class GalleryWidgetProvider : AppWidgetProvider() {
         val seqCounter = requestSequences.getOrPut(appWidgetId) { AtomicInteger(0) }
         val requestToken = seqCounter.incrementAndGet()
 
-        // Partially update indicator & title without clearing the existing image to avoid flicker
+        // Partially update indicator, title & button intents without clearing the existing image to avoid flicker
         val partialViews = RemoteViews(context.packageName, R.layout.widget_gallery)
         partialViews.setTextViewText(R.id.gallery_indicator, indicatorText)
         partialViews.setTextViewText(R.id.gallery_title, title)
+        setupButtons(context, partialViews, appWidgetId)
         appWidgetManager.partiallyUpdateAppWidget(appWidgetId, partialViews)
 
         thread {
@@ -249,7 +373,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
                     }
                 }
             } finally {
-                pendingResult?.finish()
+                onComplete()
             }
         }
     }
@@ -331,83 +455,15 @@ class GalleryWidgetProvider : AppWidgetProvider() {
     }
 
     private fun decodeSampledBitmapFromUrl(context: Context, urlString: String, reqWidth: Int, reqHeight: Int): Bitmap? {
-        val cacheDir = File(context.cacheDir, "gallery_widget_cache")
-        if (!cacheDir.exists()) {
-            cacheDir.mkdirs()
+        val cacheFile = ensureUrlImageCached(context, urlString) ?: return null
+        val cachedBitmap = decodeSampledBitmapFromFile(cacheFile.absolutePath, reqWidth, reqHeight)
+        if (cachedBitmap != null) {
+            return cachedBitmap
         }
-        val cacheFile = File(cacheDir, "${sha256(urlString)}.img")
-        if (cacheFile.exists() && cacheFile.length() > 0L) {
-            val cachedBitmap = decodeSampledBitmapFromFile(cacheFile.absolutePath, reqWidth, reqHeight)
-            if (cachedBitmap != null) {
-                return cachedBitmap
-            }
-            cacheFile.delete()
-        }
-
-        var connection: HttpURLConnection? = null
-        val tempFile = File(cacheDir, "${sha256(urlString)}.tmp")
-        try {
-            var url = URL(urlString)
-            var redirectCount = 0
-            val maxRedirects = 5
-
-            while (redirectCount < maxRedirects) {
-                connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = 8000
-                connection.readTimeout = 8000
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty("User-Agent", getUserAgent(context))
-                connection.setRequestProperty("Accept", "image/webp,image/apng,image/*,*/*;q=0.8")
-
-                val status = connection.responseCode
-                if (status == HttpURLConnection.HTTP_MOVED_TEMP ||
-                    status == HttpURLConnection.HTTP_MOVED_PERM ||
-                    status == 307 || status == 308
-                ) {
-                    var newUrl = connection.getHeaderField("Location")
-                    if (newUrl != null) {
-                        if (newUrl.startsWith("/")) {
-                            newUrl = url.protocol + "://" + url.host + newUrl
-                        }
-                        url = URL(newUrl)
-                        redirectCount++
-                        connection.disconnect()
-                        continue
-                    }
-                }
-                if (status !in 200..299) {
-                    Log.w(TAG, "[GalleryWidgetProvider] HTTP $status for $urlString")
-                    connection.disconnect()
-                    return null
-                }
-                break
-            }
-
-            val inputStream = connection?.inputStream ?: return null
-            inputStream.use { input ->
-                FileOutputStream(tempFile).use { output ->
-                    input.copyTo(output)
-                }
-            }
-            connection.disconnect()
-
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                if (cacheFile.exists()) cacheFile.delete()
-                tempFile.renameTo(cacheFile)
-                return decodeSampledBitmapFromFile(cacheFile.absolutePath, reqWidth, reqHeight)
-            }
-            return null
-        } catch (t: Throwable) {
-            t.printStackTrace()
-            connection?.disconnect()
-            if (tempFile.exists()) tempFile.delete()
-            return null
-        }
-    }
-
-    private fun sha256(input: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
+        // Corrupted cache file: remove and re-fetch once
+        cacheFile.delete()
+        val refreshedFile = ensureUrlImageCached(context, urlString) ?: return null
+        return decodeSampledBitmapFromFile(refreshedFile.absolutePath, reqWidth, reqHeight)
     }
 
     private fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {

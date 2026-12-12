@@ -70,14 +70,14 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         Log.i(TAG, "onUpdate triggered for ${appWidgetIds.size} widgets: ${appWidgetIds.joinToString()}")
         if (appWidgetIds.isEmpty()) return
 
-        val pendingResult = goAsync()
+        val finishBroadcast = finishGoAsyncWithWatchdog(goAsync())
         val remaining = AtomicInteger(appWidgetIds.size)
 
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId) {
                 if (remaining.decrementAndGet() == 0) {
                     Log.i(TAG, "All color card widgets updated.")
-                    pendingResult?.finish()
+                    finishBroadcast()
                 }
             }
         }
@@ -170,8 +170,8 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
             Log.i(TAG, "Fetching image for color extraction from network index.json...")
             val url = URL("https://www.moely.link/index.json")
             conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 3500
+                readTimeout = 4500
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", getUserAgent(context))
             }
@@ -222,8 +222,8 @@ class ColorCardWidgetProvider : AppWidgetProvider() {
         var imgConn: HttpURLConnection? = null
         return try {
             imgConn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10000
-                readTimeout = 10000
+                connectTimeout = 3500
+                readTimeout = 4500
                 setRequestProperty("User-Agent", getUserAgent(context))
                 setRequestProperty("Accept", "image/webp,image/apng,image/*,*/*;q=0.8")
             }

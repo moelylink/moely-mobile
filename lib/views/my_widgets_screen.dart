@@ -7,12 +7,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/toast_helper.dart';
 import '../utils/cache_helper.dart';
 import '../services/widget_service.dart';
-import '../services/kanban_service.dart';
 import '../services/user_agent_service.dart';
 import 'widget_store_screen.dart';
-import 'kanban_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
+import '../widgets/moely_refresh_indicator.dart';
 
 class MyWidgetsScreen extends StatefulWidget {
   final int? initialConfigureWidgetId;
@@ -25,26 +24,11 @@ class MyWidgetsScreen extends StatefulWidget {
 class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
   List<Map<String, dynamic>> _activeWidgets = [];
   bool _isLoading = true;
-  bool _isPremiumUnlocked = false;
   bool _hasShownInitialConfigure = false;
-
-  void _refreshGalleryAccess() {
-    final unlocked = KanbanService.instance.isCustomGalleryUnlocked;
-    if (mounted && _isPremiumUnlocked != unlocked) {
-      setState(() => _isPremiumUnlocked = unlocked);
-    }
-  }
-
-  @override
-  void dispose() {
-    KanbanService.instance.removeListener(_refreshGalleryAccess);
-    super.dispose();
-  }
 
   @override
   void initState() {
     super.initState();
-    KanbanService.instance.addListener(_refreshGalleryAccess);
     _loadData();
   }
 
@@ -52,10 +36,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
     setState(() => _isLoading = true);
     
     try {
-      // 1. Check DIY custom gallery unlock status (10 stars from Moe Manor)
-      _isPremiumUnlocked = KanbanService.instance.isCustomGalleryUnlocked;
-      
-      // 2. Fetch all active widgets from home screen
+      // Fetch all active widgets from home screen
       final widgets = await WidgetService.getAllActiveWidgets();
       
       if (mounted) {
@@ -319,38 +300,6 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
     }
   }
 
-  Future<void> _unlockPremium() async {
-    final requiredStars = KanbanService.customGalleryUnlockCost;
-    if (KanbanService.instance.collectedStars < requiredStars) {
-      ToastHelper.show(
-        context,
-        '萌哩小屋星星不足 ${requiredStars.toInt()} 颗（当前 ${KanbanService.instance.collectedStars.toStringAsFixed(1)} 颗），快去小屋攒星星吧~',
-        type: ToastType.warning,
-      );
-      if (AuthService.instance.isLoggedIn && AuthService.instance.userId.isNotEmpty) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const KanbanScreen()),
-        ).then((_) {
-          if (mounted) _loadData();
-        });
-      }
-      return;
-    }
-
-    final success = await KanbanService.instance.unlockCustomGallery();
-    if (mounted) {
-      setState(() {
-        _isPremiumUnlocked = KanbanService.instance.isCustomGalleryUnlocked;
-      });
-      if (success) {
-        ToastHelper.show(context, '已消耗 10 颗星星，DIY 自定义画廊已解锁！', type: ToastType.success);
-      } else {
-        ToastHelper.show(context, KanbanService.instance.warning ?? '解锁失败，请重试', type: ToastType.error);
-      }
-    }
-  }
-
   Widget _buildWidgetStoreBanner(ThemeData theme, bool isDark) {
     return Container(
       decoration: BoxDecoration(
@@ -480,7 +429,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
+          : MoelyRefreshIndicator(
               onRefresh: _loadData,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -490,14 +439,6 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                   children: [
                     // Widget Store Entrance at the top
                     _buildWidgetStoreBanner(theme, isDark),
-                    
-                    const SizedBox(height: 20),
-                    
-                    // Premium status banner
-                    if (!_isPremiumUnlocked)
-                      _buildPremiumBanner(theme, isDark)
-                    else
-                      _buildPremiumUnlockedBadge(theme, isDark),
                     
                     const SizedBox(height: 24),
                     
@@ -526,98 +467,6 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                 ),
               ),
             ),
-    );
-  }
-
-  Widget _buildPremiumBanner(ThemeData theme, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [theme.colorScheme.primary, theme.colorScheme.secondary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.primary.withValues(alpha: 0.2),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.photo_library_rounded, color: Colors.white, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '解锁 DIY 自定义画廊',
-                  style: theme.textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '萌哩小屋桌面组件已免费开放！消耗 ${KanbanService.customGalleryUnlockCost.toInt()} 颗萌哩小屋星星即可解锁 DIY 自定义相册轮播画廊（当前星星：${KanbanService.instance.collectedStars.toStringAsFixed(1)}）。',
-            style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: _unlockPremium,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: theme.colorScheme.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            child: Text(
-              KanbanService.instance.collectedStars >= KanbanService.customGalleryUnlockCost
-                  ? '消耗 ${KanbanService.customGalleryUnlockCost.toInt()} 颗星星解锁'
-                  : '星星不足 10 颗，去萌哩小屋攒星星',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPremiumUnlockedBadge(ThemeData theme, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF66BB6A).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF66BB6A).withValues(alpha: 0.3)),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.stars_rounded, color: Color(0xFF66BB6A), size: 24),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DIY 自定义画廊已解锁',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF66BB6A)),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  '萌哩小屋桌面组件已免费开放，自定义画廊功能已可用。',
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                ),
-              ],
-            ),
-          )
-        ],
-      ),
     );
   }
 
@@ -663,20 +512,16 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
 
         Color widgetColor = const Color(0xFF66BB6A); // Gallery green
         IconData widgetIcon = Icons.photo_library_rounded;
-        String badgeText = "画廊";
 
         if (wType == 'pet') {
           widgetColor = const Color(0xFFFF7043); // Pet orange
           widgetIcon = Icons.assistant_rounded;
-          badgeText = "桌宠";
         } else if (wType.startsWith('daily')) {
           widgetColor = const Color(0xFFAB47BC); // Daily Image purple
           widgetIcon = Icons.image_rounded;
-          badgeText = "每日一图";
         } else if (wType == 'color_card') {
           widgetColor = const Color(0xFFFF9800); // Color card amber/orange
           widgetIcon = Icons.color_lens_rounded;
-          badgeText = "色卡";
         }
 
         return Card(
@@ -713,33 +558,11 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  wCustomName,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: widgetColor.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  badgeText,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: widgetColor,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            wCustomName,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 6),
                           Row(
@@ -1149,7 +972,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                           onPressed: () async {
                             final finalName = nameController.text.trim().isNotEmpty
                                 ? nameController.text.trim()
-                                : '随机探索看板娘';
+                                : '桌面萌宠';
                             final success = await WidgetService.saveWidgetCustomName(widgetId, finalName);
                             if (context.mounted) {
                               Navigator.pop(context);

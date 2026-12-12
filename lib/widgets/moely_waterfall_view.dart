@@ -7,6 +7,7 @@ import 'floating_pagination_pill.dart';
 import 'moely_image_card.dart';
 
 import 'moely_error_widget.dart';
+import 'moely_refresh_indicator.dart';
 
 class MoelyWaterfallView extends StatefulWidget {
   final List<MoelyImage> images;
@@ -206,7 +207,7 @@ class _MoelyWaterfallViewState extends State<MoelyWaterfallView> {
     );
 
     if (widget.onRefresh != null) {
-      content = RefreshIndicator(
+      content = MoelyRefreshIndicator(
         onRefresh: widget.onRefresh!,
         color: brandColor,
         child: content,

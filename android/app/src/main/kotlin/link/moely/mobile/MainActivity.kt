@@ -485,6 +485,9 @@ class MainActivity : FlutterActivity() {
                             .apply()
                     }
 
+                    // Prefetch all gallery images into persistent storage so offline/closed-app flipping is instant
+                    GalleryWidgetProvider.prefetchImagesAsync(applicationContext, images)
+
                     // Trigger widget update to reflect immediately
                     val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
                     val galleryProvider = ComponentName(applicationContext, GalleryWidgetProvider::class.java)

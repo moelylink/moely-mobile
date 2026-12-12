@@ -465,11 +465,12 @@ class _SettingsTabState extends State<SettingsTab>
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
               thickness: 0.6,
               space: 1,
-              indent: 52,
+              indent: 48,
               endIndent: 16,
             ),
             child: ListTileTheme.merge(
-            horizontalTitleGap: 12,
+            minLeadingWidth: 24,
+            horizontalTitleGap: 8,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -1285,7 +1286,7 @@ class _SettingsTabState extends State<SettingsTab>
               icon,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2233,6 +2234,8 @@ class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
                         final name = p.basename(dir.path);
 
                         return ListTile(
+                          minLeadingWidth: 22,
+                          horizontalTitleGap: 8,
                           leading: const Icon(
                             Icons.folder_rounded,
                             color: Colors.amber,
@@ -2915,7 +2918,7 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                   : widget.theme.colorScheme.onSurface.withValues(alpha: 0.4),
               size: 20,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2995,7 +2998,7 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
                         ),
                   size: 20,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -3033,7 +3036,7 @@ class _FontSettingDialogState extends State<_FontSettingDialog> {
           const SizedBox(height: 10),
           Row(
             children: [
-              const SizedBox(width: 32), // 与左侧单选对齐
+              const SizedBox(width: 28), // 与左侧单选对齐
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _isImporting ? null : _pickAndImportFont,

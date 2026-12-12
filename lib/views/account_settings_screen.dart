@@ -4,6 +4,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import '../services/url_handler_service.dart';
+import '../utils/browser_helper.dart';
 import '../utils/toast_helper.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
@@ -51,7 +52,7 @@ class _MineBindingRow extends StatelessWidget {
               size: 18,
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               providerName,
@@ -397,11 +398,12 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
           thickness: 0.6,
           space: 1,
-          indent: 52,
+          indent: 48,
           endIndent: 16,
         ),
         child: ListTileTheme.merge(
-          horizontalTitleGap: 12,
+          minLeadingWidth: 24,
+          horizontalTitleGap: 8,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
           child: Stack(
             children: [
@@ -425,7 +427,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                             color: theme.colorScheme.primary,
                             size: 24,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           const Text(
                             '账号信息',
                             style: TextStyle(
@@ -466,7 +468,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                               color: theme.colorScheme.primary,
                               size: 24,
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             const Text(
                               '绑定信息',
                               style: TextStyle(
@@ -566,6 +568,38 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     ),
                     const Divider(height: 1),
                     ListTile(
+                      leading: Icon(
+                        Icons.public_rounded,
+                        color: theme.colorScheme.onSurface.withValues(alpha:0.7),
+                      ),
+                      title: const Text(
+                        '萌哩用户中心',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                      ),
+                      onTap: () async {
+                        try {
+                          await BrowserHelper.launchWithChromePriority(
+                            'https://user.moely.link/',
+                          );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          ToastHelper.show(
+                            context,
+                            '无法打开网页: $e',
+                            type: ToastType.error,
+                          );
+                        }
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
                       leading: const Icon(
                         Icons.logout_rounded,
                         color: Colors.redAccent,
@@ -607,17 +641,15 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 80,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface.withValues(alpha:0.5),
-            ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSurface.withValues(alpha:0.5),
           ),
         ),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             value,

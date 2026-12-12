@@ -32,14 +32,14 @@ class MoelyWidgetProvider : AppWidgetProvider() {
         Log.i(TAG, "[MoelyWidgetProvider] onUpdate triggered. widgetIds count=${appWidgetIds.size}: ${appWidgetIds.joinToString()}")
         if (appWidgetIds.isEmpty()) return
 
-        val pendingResult = goAsync()
+        val finishBroadcast = finishGoAsyncWithWatchdog(goAsync())
         val remaining = AtomicInteger(appWidgetIds.size)
 
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId) {
                 if (remaining.decrementAndGet() == 0) {
                     Log.i(TAG, "[MoelyWidgetProvider] All pending widget updates finished.")
-                    pendingResult?.finish()
+                    finishBroadcast()
                 }
             }
         }

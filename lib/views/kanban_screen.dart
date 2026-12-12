@@ -2166,7 +2166,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         icon: Icons.menu_book_rounded,
         color: Color(0xFF34D399),
         title: '书桌学习',
-        desc: '点击一楼书桌开启学习模式。每 2 小时消耗 50g 饲料，收获 1 颗星星（受等级加速！）。',
+        desc: '点击一楼书桌开启学习模式。每 2 小时消耗 50g 饲料，收获 0.5 颗星星（受等级加速！）。',
       ),
       (
         icon: Icons.bedtime_rounded,
@@ -2403,7 +2403,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                       _buildShopItemTile(
                         icon: Icons.bakery_dining_rounded,
                         iconColor: Colors.orange.shade400,
-                        title: '精选杂粮 (100g)',
+                        title: '精选杂粮 (200g)',
                         subtitle: '价格: 1.0 颗星星',
                         actions: [
                           _buildPurchaseButton(
@@ -2411,36 +2411,11 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             enabled: service.collectedStars >= 1.0,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final success = await service.buy('100');
+                              final success = await service.buy('200');
                               if (success) {
                                 if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
-                                  ToastHelper.show(context, '购买成功，获得 100g 饲料！', type: ToastType.success);
-                                }
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 14),
-
-                      // Tuna Feast
-                      _buildShopItemTile(
-                        icon: Icons.savings_rounded,
-                        iconColor: Colors.amber.shade600,
-                        title: '金枪鱼豪华大餐 (250g)',
-                        subtitle: '价格: 2.0 颗星星',
-                        actions: [
-                          _buildPurchaseButton(
-                            label: '2.0星星',
-                            enabled: service.collectedStars >= 2.0,
-                            color: Colors.amber.shade700,
-                            onPressed: () async {
-                              final success = await service.buy('250');
-                              if (success) {
-                                if (context.mounted) setDialogState(() {});
-                                if (context.mounted) {
-                                  ToastHelper.show(context, '购买成功，获得 250g 饲料！', type: ToastType.success);
+                                  ToastHelper.show(context, '购买成功，获得 200g 饲料！', type: ToastType.success);
                                 }
                               }
                             },
@@ -2454,18 +2429,29 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                         icon: Icons.bakery_dining_outlined,
                         iconColor: const Color(0xFFFB7185),
                         title: '美味盲盒',
-                        subtitle: '随机获得一个美食，投喂可收获星星和经验\n持有美食: ${service.totalGourmetCount}份',
+                        subtitle: '随机获得 5 个美食，投喂可收获星星和经验\n持有美食: ${service.totalGourmetCount}份',
                         actions: [
                           _buildPurchaseButton(
-                            label: '0.2星星',
-                            enabled: service.collectedStars >= 0.2,
+                            label: '1.0星星',
+                            enabled: service.collectedStars >= 1.0,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final gourmet = await service.buyRandomGourmetWithStars();
-                              if (gourmet != null) {
+                              final gourmets = await service.buyRandomGourmetWithStars();
+                              if (gourmets != null && gourmets.isNotEmpty) {
                                 if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
-                                  ToastHelper.show(context, '兑换成功，获得【${gourmet.name}】x1！', type: ToastType.success);
+                                  final counts = <String, int>{};
+                                  for (final g in gourmets) {
+                                    counts[g.name] = (counts[g.name] ?? 0) + 1;
+                                  }
+                                  final summary = counts.entries
+                                      .map((e) => '${e.key}x${e.value}')
+                                      .join('、');
+                                  ToastHelper.show(
+                                    context,
+                                    '兑换成功，获得 $summary！',
+                                    type: ToastType.success,
+                                  );
                                 }
                               }
                             },
@@ -3078,35 +3064,35 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     {
       'id': 'capoo',
       'name': '猫猫虫 Capoo',
-      'cost': 10,
+      'cost': 20,
       'desc': '人见人爱的猫猫虫，爱吃肉！',
       'thumbnail': 'assets/pet/capoo/play.webp',
     },
     {
       'id': 'siamese',
       'name': '优雅暹罗猫',
-      'cost': 10,
+      'cost': 20,
       'desc': '高贵优雅的糊脸小暹罗，粘人好动！',
       'thumbnail': 'assets/pet/siamese/play.webp',
     },
     {
       'id': 'salary',
       'name': '月薪喵',
-      'cost': 10,
+      'cost': 20,
       'desc': '打工人的月薪喵，疯狂赚喵粮！',
       'thumbnail': 'assets/pet/salary/play.webp',
     },
     {
       'id': 'shuitun',
       'name': '水豚噜噜',
-      'cost': 10,
+      'cost': 20,
       'desc': '情绪稳定的水豚噜噜，头顶橘子超治愈！',
       'thumbnail': 'assets/pet/shuitun/play.webp',
     },
     {
       'id': 'shengnv',
       'name': '白圣女',
-      'cost': 10,
+      'cost': 20,
       'desc': '温柔治愈的圣女塞西莉娅，软萌可爱！',
       'thumbnail': 'assets/pet/shengnv/play.webp',
     },
@@ -3443,7 +3429,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.event_available_rounded, color: Colors.green),
                     title: const Text('每日庄园签到', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    subtitle: const Text('每日首次进入庄园，可领取 100g 优质饲料', style: TextStyle(fontSize: 12)),
+                    subtitle: const Text('每日首次进入庄园，可领取 50g 优质饲料', style: TextStyle(fontSize: 12)),
                     trailing: canClaim
                         ? ElevatedButton(
                             style: ElevatedButton.styleFrom(
@@ -3457,7 +3443,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                               if (success) {
                                 if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
-                                  ToastHelper.show(context, '签到成功，领取 100g 饲料！', type: ToastType.success);
+                                  ToastHelper.show(context, '签到成功，领取 50g 饲料！', type: ToastType.success);
                                 }
                               }
                             },
@@ -3470,7 +3456,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(Icons.wallpaper_rounded, color: Colors.purpleAccent),
                     title: Text('欣赏或保存壁纸', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    subtitle: Text('在壁纸浏览器下载/保存精美插图，即可获赠 50g 饲料', style: TextStyle(fontSize: 12)),
+                    subtitle: Text('在壁纸浏览器下载/保存精美插图，即可获赠 50g 饲料（每天最多 3 次）', style: TextStyle(fontSize: 12)),
                     trailing: Text('自动触发', style: TextStyle(color: Colors.blueGrey, fontSize: 12, fontWeight: FontWeight.bold)),
                   ),
                 ],
@@ -5305,11 +5291,16 @@ class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
                 final sidePadding = (_viewportWidth - _itemExtent) / 2;
                 final totalSlots = widget.skins.length * _totalLaps;
 
-                return SizedBox(
-                  height: 148,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
+                final readySpacing = 8.0;
+                final readyCardWidth =
+                    ((_viewportWidth - readySpacing * 2) / 3).clamp(68.0, _cardWidth);
+
+                return ClipRect(
+                  child: SizedBox(
+                    height: 148,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
                       // Rolling / Revealed horizontal card reel (always mounted so ScrollController is ready)
                       AnimatedOpacity(
                         opacity: _phase == _StarterDrawPhase.ready ? 0.0 : 1.0,
@@ -5411,105 +5402,91 @@ class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
                           ),
                         ),
                       ),
-                      // Initial state: three mystery '?' cards (left, center, right)
+                      // Initial state: three mystery '?' cards (left, center, right) fitting inside dialog
                       IgnorePointer(
                         ignoring: _phase != _StarterDrawPhase.ready,
                         child: AnimatedOpacity(
                           opacity: _phase == _StarterDrawPhase.ready ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 180),
-                          child: ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [
-                                Colors.transparent,
-                                Colors.white,
-                                Colors.white,
-                                Colors.transparent,
-                              ],
-                              stops: [0.0, 0.14, 0.86, 1.0],
-                            ).createShader(bounds),
-                            blendMode: BlendMode.dstIn,
-                            child: OverflowBox(
-                              maxWidth: _itemExtent * 3,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: List.generate(3, (i) {
-                                  final isCenter = i == 1;
-                                  return Container(
-                                    width: _cardWidth,
-                                    height: 132,
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: _cardSpacing / 2,
-                                    ),
-                                    decoration: BoxDecoration(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: List.generate(3, (i) {
+                              final isCenter = i == 1;
+                              return Container(
+                                width: readyCardWidth,
+                                height: isCenter ? 132 : 122,
+                                margin: EdgeInsets.only(
+                                  left: i == 0 ? 0 : readySpacing / 2,
+                                  right: i == 2 ? 0 : readySpacing / 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isCenter
+                                      ? theme.colorScheme.primary.withValues(
+                                          alpha: isDark ? 0.14 : 0.08,
+                                        )
+                                      : (isDark
+                                          ? Colors.white.withValues(alpha: 0.04)
+                                          : Colors.black.withValues(alpha: 0.025)),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: isCenter
+                                        ? theme.colorScheme.primary.withValues(alpha: 0.65)
+                                        : theme.colorScheme.outlineVariant
+                                            .withValues(alpha: 0.3),
+                                    width: isCenter ? 1.4 : 0.8,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.question_mark_rounded,
+                                      size: isCenter ? 34 : 28,
                                       color: isCenter
-                                          ? theme.colorScheme.primary.withValues(
-                                              alpha: isDark ? 0.12 : 0.07,
-                                            )
-                                          : (isDark
-                                              ? Colors.white.withValues(alpha: 0.05)
-                                              : Colors.black.withValues(alpha: 0.03)),
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(
-                                        color: theme.colorScheme.outlineVariant
-                                            .withValues(alpha: 0.35),
-                                        width: 0.8,
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.35),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      '未知伙伴',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: isCenter
+                                            ? theme.colorScheme.primary
+                                                .withValues(alpha: 0.85)
+                                            : theme.colorScheme.onSurface
+                                                .withValues(alpha: 0.45),
                                       ),
                                     ),
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.question_mark_rounded,
-                                          size: 36,
-                                          color: isCenter
-                                              ? theme.colorScheme.primary
-                                              : theme.colorScheme.onSurface
-                                                  .withValues(alpha: 0.35),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          '未知伙伴',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: isCenter
-                                                ? theme.colorScheme.primary
-                                                    .withValues(alpha: 0.85)
-                                                : theme.colorScheme.onSurface
-                                                    .withValues(alpha: 0.45),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                      // Center focus frame indicator (rolling only)
+                      IgnorePointer(
+                        child: AnimatedOpacity(
+                          opacity: _phase == _StarterDrawPhase.rolling ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Container(
+                            width: _cardWidth + 4,
+                            height: 136,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: theme.colorScheme.primary.withValues(alpha: 0.75),
+                                width: 1.5,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      // Center focus frame indicator
-                      IgnorePointer(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 260),
-                          width: _cardWidth + 4,
-                          height: 136,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: _phase == _StarterDrawPhase.revealed
-                                  ? Colors.transparent
-                                  : theme.colorScheme.primary.withValues(
-                                      alpha: _phase == _StarterDrawPhase.rolling
-                                          ? 0.75
-                                          : 0.35,
-                                    ),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
+                  ),
                   ),
                 );
               },
@@ -5647,7 +5624,7 @@ class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      '其他皮肤可在【衣帽间】花费 10 颗星星解锁',
+                      '其他皮肤可在【衣帽间】花费 20 颗星星解锁',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,

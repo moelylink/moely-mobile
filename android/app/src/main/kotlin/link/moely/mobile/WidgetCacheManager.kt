@@ -1,7 +1,10 @@
 package link.moely.mobile
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,7 +14,37 @@ import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+
+/**
+ * Ensures [BroadcastReceiver.PendingResult.finish] is always invoked within Android's
+ * broadcast ANR budget even if background network requests stall.
+ */
+internal fun finishGoAsyncWithWatchdog(
+    pendingResult: BroadcastReceiver.PendingResult?,
+    timeoutMs: Long = 5000L
+): () -> Unit {
+    if (pendingResult == null) return {}
+    val finished = AtomicBoolean(false)
+    val handler = Handler(Looper.getMainLooper())
+    val watchdog = Runnable {
+        if (finished.compareAndSet(false, true)) {
+            try {
+                pendingResult.finish()
+            } catch (_: IllegalStateException) {}
+        }
+    }
+    handler.postDelayed(watchdog, timeoutMs)
+    return {
+        if (finished.compareAndSet(false, true)) {
+            handler.removeCallbacks(watchdog)
+            try {
+                pendingResult.finish()
+            } catch (_: IllegalStateException) {}
+        }
+    }
+}
 
 object WidgetCacheManager {
     private const val TAG = "WidgetCacheManager"

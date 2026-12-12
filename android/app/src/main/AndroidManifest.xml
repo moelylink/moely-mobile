@@ -60,19 +60,6 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- Moely Custom Desktop Widget Provider -->
-        <receiver
-            android:name=".MoelyWidgetProvider"
-            android:label="@string/widget_classic_name"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/moely_widget_info" />
-        </receiver>
-
         <!-- 3x2 Portrait Daily Image (Columns: 2, Rows: 3) -->
         <receiver
             android:name=".DailyImagePortraitProvider"

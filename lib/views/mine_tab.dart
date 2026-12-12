@@ -49,7 +49,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
           : _handleLogin,
       borderRadius: BorderRadius.circular(24),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
@@ -96,7 +96,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                       ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             // Right account email details
             Expanded(
               child: Column(
@@ -161,11 +161,12 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
               thickness: 0.6,
               space: 1,
-              indent: 52,
+              indent: 48,
               endIndent: 16,
             ),
             child: ListTileTheme.merge(
-            horizontalTitleGap: 12,
+            minLeadingWidth: 24,
+            horizontalTitleGap: 8,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             child: ListView(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 120),
@@ -374,7 +375,7 @@ class _MineTabState extends State<MineTab> with AutomaticKeepAliveClientMixin {
                         ),
                       ),
                       subtitle: const Text(
-                        '独立管理已放置的桌面小组件，探索小组件商城',
+                        '管理已放置的桌面小组件，探索小组件商城',
                         style: TextStyle(fontSize: 12),
                       ),
                       trailing: const Icon(

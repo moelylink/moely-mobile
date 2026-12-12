@@ -86,7 +86,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
         _isLoadingPremium = false;
       });
       if (success) {
-        ToastHelper.show(context, '已消耗 10 颗星星，DIY 自定义画廊解锁成功！', type: ToastType.success);
+        ToastHelper.show(context, '已消耗 ${KanbanService.customGalleryUnlockCost.toInt()} 颗星星，DIY 自定义画廊解锁成功！', type: ToastType.success);
       } else {
         ToastHelper.show(
           context,
@@ -543,8 +543,8 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
               _buildOptionCard(
                 theme: theme,
                 isDark: isDark,
-                title: '电影感横屏卡 (3 × 2)',
-                subtitle: '经典宽银幕比例，展示绝美的横版二次元插图',
+                title: '横屏大卡 (3 × 2)',
+                subtitle: '宽屏横版比例，适合展示横幅二次元插画',
                 icon: Icons.crop_original_rounded,
                 color: const Color(0xFFFF7043),
                 onTap: () {
@@ -613,7 +613,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(context);
-                  _handlePinWidget('PetWidgetProvider', '随机探索看板娘');
+                  _handlePinWidget('PetWidgetProvider', '桌面萌宠');
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: theme.colorScheme.primary,
@@ -1006,39 +1006,34 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
     final mockWidgets = [
       {
         'title': '萌哩每日一图',
-        'desc': '在桌面上展示每日精心挑选的二次元神级美图，支持自动更新与点击跳转。',
-        'size': '2 × 3 / 3 × 2',
-        'downloads': '1.2 万',
+        'desc': '每日精选二次元插画，支持竖屏与横屏。',
         'price': '免费',
         'color': const Color(0xFFAB47BC),
         'icon': Icons.image_rounded,
         'type': 'daily_image',
       },
       {
-        'title': '随机探索看板娘',
-        'desc': '萌哩小屋桌面组件免费开放！在桌面实时展示萌宠动态与贴心状态。',
-        'size': '2 × 2',
-        'downloads': '8,500',
-        'price': '免费添加',
+        'title': '桌面萌宠',
+        'desc': '桌面查看萌宠状态，支持喂食与摸头互动。',
+        'price': '免费',
         'color': const Color(0xFFFF7043),
         'icon': Icons.assistant_rounded,
         'type': 'pet_board',
       },
       {
         'title': 'DIY自定义画廊',
-        'desc': '支持在桌面上轮播展示您自定义选择的本地图片或收藏夹美图，随心定制您的专属桌面。',
-        'size': '3 × 3',
-        'downloads': '6,500',
-        'price': _isPremiumUnlocked ? '设置' : '10⭐解锁',
+        'desc': '挑选本地图片在桌面轮播，定制专属相册。',
+        'price': _isPremiumUnlocked
+            ? '已解锁'
+            : '${KanbanService.customGalleryUnlockCost.toInt()} 解锁',
+        'hasStar': !_isPremiumUnlocked,
         'color': const Color(0xFF66BB6A),
         'icon': Icons.photo_library_rounded,
         'type': 'custom_gallery',
       },
       {
         'title': '色彩灵感卡',
-        'desc': '聚合当日最火二次元插画的配色色卡方案，一键复制十六进制灵感配色。',
-        'size': '4 × 1',
-        'downloads': '4,300',
+        'desc': '提取精选插画配色色板，点击一键复制色值。',
         'price': '免费',
         'color': const Color(0xFFFF9800),
         'icon': Icons.color_lens_rounded,
@@ -1046,10 +1041,8 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
       },
       {
         'title': '画师动态订阅',
-        'desc': '在您的手机桌面上实时接收订阅画师的最新发布作品，不错过任何心动瞬间。',
-        'size': '2 × 2',
-        'downloads': '6,200',
-        'price': '免费',
+        'desc': '在桌面关注订阅画师的最新作品动态。',
+        'price': '敬请期待',
         'color': const Color(0xFF29B6F6),
         'icon': Icons.rss_feed_rounded,
         'type': 'rss_feed',
@@ -1141,6 +1134,15 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
 
           SliverToBoxAdapter(
             child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              child: !_isPremiumUnlocked
+                  ? _buildGalleryUnlockBanner(theme)
+                  : _buildGalleryUnlockedBadge(),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Text(
                 '精选小部件',
@@ -1160,110 +1162,122 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                   final widgetItem = mockWidgets[index];
                   final title = widgetItem['title'].toString();
                   final desc = widgetItem['desc'].toString();
-                  final size = widgetItem['size'].toString();
-                  final downloads = widgetItem['downloads'].toString();
                   final price = widgetItem['price'].toString();
+                  final hasStar = widgetItem['hasStar'] == true;
                   final color = widgetItem['color'] as Color;
                   final icon = widgetItem['icon'] as IconData;
                   final type = widgetItem['type'].toString();
 
                   return Card(
-                    margin: const EdgeInsets.only(bottom: 16),
+                    margin: const EdgeInsets.only(bottom: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Widget Icon Placeholder
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Icon(icon, color: color, size: 28),
-                          ),
-                          const SizedBox(width: 16),
-                          
-                          // Widget Details
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        title,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        size,
-                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
-                                      ),
-                                    ),
-                                  ],
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        onTap: () {
+                          if (type == 'daily_image') {
+                            _showDailyImageOptions(context, theme, isDark);
+                          } else if (type == 'pet_board') {
+                            _showPetWidgetOptions(context, theme, isDark);
+                          } else if (type == 'custom_gallery') {
+                            if (!_isPremiumUnlocked) {
+                              _showGalleryUnlockOptions(context, theme, isDark);
+                            } else {
+                              _showGalleryConfigOptions(context, theme, isDark);
+                            }
+                          } else if (type == 'color_card') {
+                            _showColorCardOptions(context, theme, isDark);
+                          } else {
+                            final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
+                            ToastHelper.show(rootContext, '$title 小部件正在开发中，敬请期待！', type: ToastType.warning);
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Widget Icon Placeholder
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: color.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  desc,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                                    height: 1.4,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
+                                child: Icon(icon, color: color, size: 28),
+                              ),
+                              const SizedBox(width: 16),
+
+                              // Widget Details
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(Icons.download_rounded, size: 14, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
-                                    const SizedBox(width: 4),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            title,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: hasStar
+                                                ? Colors.amber.withValues(alpha: 0.16)
+                                                : type == 'rss_feed'
+                                                    ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
+                                                    : color.withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (hasStar) ...[
+                                                Icon(
+                                                  Icons.star_rounded,
+                                                  size: 13,
+                                                  color: Colors.amber.shade700,
+                                                ),
+                                                const SizedBox(width: 2),
+                                              ],
+                                              Text(
+                                                price,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: hasStar
+                                                      ? Colors.amber.shade800
+                                                      : type == 'rss_feed'
+                                                          ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+                                                          : color,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
                                     Text(
-                                      '$downloads 下载',
-                                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
-                                    ),
-                                    const Spacer(),
-                                    FilledButton(
-                                      onPressed: () {
-                                        if (type == 'daily_image') {
-                                          _showDailyImageOptions(context, theme, isDark);
-                                        } else if (type == 'pet_board') {
-                                          _showPetWidgetOptions(context, theme, isDark);
-                                        } else if (type == 'custom_gallery') {
-                                          if (!_isPremiumUnlocked) {
-                                            _showGalleryUnlockOptions(context, theme, isDark);
-                                          } else {
-                                            _showGalleryConfigOptions(context, theme, isDark);
-                                          }
-                                        } else if (type == 'color_card') {
-                                          _showColorCardOptions(context, theme, isDark);
-                                        } else {
-                                          final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-                                          ToastHelper.show(rootContext, '$title 小部件正在开发中，敬请期待！', type: ToastType.warning);
-                                        }
-                                      },
-                                      style: FilledButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                      desc,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                                        height: 1.4,
                                       ),
-                                      child: Text(price),
                                     ),
                                   ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   );
@@ -1274,6 +1288,124 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
           ),
           
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleGalleryUnlockTap() async {
+    final requiredStars = KanbanService.customGalleryUnlockCost;
+    if (KanbanService.instance.collectedStars < requiredStars) {
+      ToastHelper.show(
+        context,
+        '萌哩小屋星星不足 ${requiredStars.toInt()} 颗（当前 ${KanbanService.instance.collectedStars.toStringAsFixed(1)} 颗），快去小屋攒星星吧~',
+        type: ToastType.warning,
+      );
+      if (AuthService.instance.isLoggedIn && AuthService.instance.userId.isNotEmpty) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const KanbanScreen()),
+        );
+        if (mounted) {
+          setState(() {
+            _isPremiumUnlocked = KanbanService.instance.isCustomGalleryUnlocked;
+          });
+        }
+      }
+      return;
+    }
+    await _unlockCustomGalleryWithStars();
+  }
+
+  Widget _buildGalleryUnlockBanner(ThemeData theme) {
+    final requiredStars = KanbanService.customGalleryUnlockCost;
+    final currentStars = KanbanService.instance.collectedStars;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [theme.colorScheme.primary, theme.colorScheme.secondary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.primary.withValues(alpha: 0.2),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          )
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.photo_library_rounded, color: Colors.white, size: 24),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '解锁 DIY 自定义画廊',
+                  style: theme.textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '萌哩小屋桌面组件已免费开放！消耗 ${requiredStars.toInt()} 颗萌哩小屋星星即可解锁 DIY 自定义相册轮播画廊（当前星星：${currentStars.toStringAsFixed(1)}）。',
+            style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: _isLoadingPremium ? null : _handleGalleryUnlockTap,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: theme.colorScheme.primary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            child: Text(
+              currentStars >= requiredStars
+                  ? '消耗 ${requiredStars.toInt()} 颗星星解锁'
+                  : '星星不足 ${requiredStars.toInt()} 颗，去萌哩小屋攒星星',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGalleryUnlockedBadge() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF66BB6A).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF66BB6A).withValues(alpha: 0.3)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.stars_rounded, color: Color(0xFF66BB6A), size: 24),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'DIY 自定义画廊已解锁',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF66BB6A)),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  '萌哩小屋桌面组件已免费开放，自定义画廊功能已可用。',
+                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
+            ),
+          )
         ],
       ),
     );

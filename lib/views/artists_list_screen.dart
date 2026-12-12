@@ -7,6 +7,7 @@ import '../services/user_agent_service.dart';
 import 'artist_profile_screen.dart';
 import '../widgets/platform_avatar_badge.dart';
 import '../widgets/moely_error_widget.dart';
+import '../widgets/moely_refresh_indicator.dart';
 
 class ArtistsListScreen extends StatefulWidget {
   const ArtistsListScreen({super.key});
@@ -373,7 +374,7 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
                     ],
                   ),
                 )
-              : RefreshIndicator(
+              : MoelyRefreshIndicator(
                   onRefresh: _fetchArtists,
                   color: primaryColor,
                   child: GridView.builder(

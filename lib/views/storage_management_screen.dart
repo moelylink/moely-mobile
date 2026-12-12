@@ -1097,7 +1097,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen>
                   ? const Icon(Icons.check, size: 14, color: Colors.white)
                   : null,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
 
             // Title & Percentage
             Expanded(
@@ -1145,42 +1145,45 @@ class _CacheManagementScreenState extends State<CacheManagementScreen>
     final isChecked = _selected['other'] ?? false;
     final percentage = totalSize > 0 ? (size / totalSize * 100).round() : 0;
 
-    return InkWell(
-      onTap: () => _toggleCategory('other'),
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-        child: Row(
-          children: [
-            // Circular Colored Checkbox Icon
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: isChecked ? color : Colors.transparent,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isChecked
-                      ? color
-                      : theme.colorScheme.onSurface.withValues(alpha:0.2),
-                  width: 2,
-                ),
-              ),
-              child: isChecked
-                  ? const Icon(Icons.check, size: 14, color: Colors.white)
-                  : null,
+    return Row(
+      children: [
+        // Left zone: tap to toggle selection (checkbox + title + percentage)
+        Expanded(
+          child: InkWell(
+            onTap: () => _toggleCategory('other'),
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(16),
             ),
-            const SizedBox(width: 16),
-
-            // Title & Percentage
-            Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 15, 8, 15),
               child: Row(
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: isChecked ? color : Colors.transparent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isChecked
+                            ? color
+                            : theme.colorScheme.onSurface.withValues(alpha: 0.2),
+                        width: 2,
+                      ),
+                    ),
+                    child: isChecked
+                        ? const Icon(Icons.check, size: 14, color: Colors.white)
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -1189,39 +1192,53 @@ class _CacheManagementScreenState extends State<CacheManagementScreen>
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface.withValues(alpha:0.4),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                     ),
                   ),
                 ],
               ),
             ),
+          ),
+        ),
 
-            // Size value
-            Text(
-              CacheHelper.formatSize(size),
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        // Right zone: tap to expand/collapse (right area + size + chevron)
+        Expanded(
+          child: InkWell(
+            onTap: _toggleOtherExpanded,
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(16),
             ),
-            const SizedBox(width: 6),
-
-            // Expand Chevron Button (TG Style)
-            GestureDetector(
-              onTap: _toggleOtherExpanded,
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                child: AnimatedRotation(
-                  turns: _isOtherExpanded ? 0.5 : 0.0,
-                  duration: const Duration(milliseconds: 250),
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: theme.colorScheme.onSurface.withValues(alpha:0.6),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 15, 12, 15),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    CacheHelper.formatSize(size),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: AnimatedRotation(
+                      turns: _isOtherExpanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 250),
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -1265,7 +1282,7 @@ class _CacheManagementScreenState extends State<CacheManagementScreen>
                   ? const Icon(Icons.check, size: 11, color: Colors.white)
                   : null,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
 
             Expanded(
               child: Column(
@@ -1543,26 +1560,17 @@ class _DiscreteSegmentSliderState extends State<_DiscreteSegmentSlider> {
                 clipBehavior: Clip.none,
                 children: List.generate(count, (i) {
                   final isSelected = i == activeIndex;
-                  final isPassed = i < activeIndex;
-
-                  Color labelColor;
-                  if (isSelected) {
-                    labelColor = primaryColor;
-                  } else if (isPassed) {
-                    labelColor = primaryColor.withValues(alpha: 0.85);
-                  } else {
-                    labelColor = widget.theme.colorScheme.onSurface.withValues(
-                      alpha: 0.45,
-                    );
-                  }
+                  final Color labelColor = isSelected
+                      ? primaryColor
+                      : widget.theme.colorScheme.onSurface.withValues(
+                          alpha: 0.45,
+                        );
 
                   Widget textWidget = AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 150),
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.w500,
+                      fontWeight: FontWeight.w500,
                       color: labelColor,
                       fontFamily: AppSettings.instance.currentFontFamily,
                       fontFamilyFallback: const ['sans-serif'],

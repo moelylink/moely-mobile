@@ -40,6 +40,8 @@ declare
   cost numeric := 0;
   xp integer := 0;
   n integer;
+  i integer;
+  drawn_items jsonb := '[]'::jsonb;
   roll integer;
   prize integer;
   today text := to_char(clock_timestamp() at time zone 'Asia/Singapore','YYYY-MM-DD');
@@ -71,7 +73,7 @@ begin
     when 'wallpaper' then m.feed_stock := m.feed_stock + 50;
     when 'daily' then
       if m.last_claim_date=today then error_code := 'already_claimed';
-      else m.last_claim_date := today; m.feed_stock := m.feed_stock + 100; end if;
+      else m.last_claim_date := today; m.feed_stock := m.feed_stock + 50; end if;
     when 'touch' then xp := greatest(1,least(2,(payload->>'xp')::int));
     when 'feed','double_feed','top_up' then
       if action_type<>'feed' then m.double_feed_card_count := m.double_feed_card_count-1; end if;
@@ -94,21 +96,25 @@ begin
       if action_type='study' then
         n := least(n,m.feed_stock/5);
         m.feed_stock := m.feed_stock-5*n;
+        m.collected_stars := m.collected_stars+n*0.05;
+      else
+        m.collected_stars := m.collected_stars+n*0.1;
       end if;
-      m.collected_stars := m.collected_stars+n*0.1;
       out_data := jsonb_build_object('steps',n);
     when 'buy' then
       case item
         when 'speed' then cost:=0.5; m.speed_card_count:=m.speed_card_count+1;
         when 'double' then cost:=0.3; m.double_feed_card_count:=m.double_feed_card_count+1;
-        when '100' then cost:=1; m.feed_stock:=m.feed_stock+100;
-        when '250' then cost:=2; m.feed_stock:=m.feed_stock+250;
+        when '100', '200' then cost:=1; m.feed_stock:=m.feed_stock+200;
         when 'gourmet' then
-          cost:=0.2;
-          item:=foods[1+floor(random()*6)::int];
-          n:=coalesce((m.gourmet_inventory->>item)::int,0);
-          m.gourmet_inventory:=jsonb_set(m.gourmet_inventory,array[item],to_jsonb(n+1));
-          out_data:=jsonb_build_object('item',item);
+          cost:=1;
+          for i in 1..5 loop
+            item:=foods[1+floor(random()*6)::int];
+            n:=coalesce((m.gourmet_inventory->>item)::int,0);
+            m.gourmet_inventory:=jsonb_set(m.gourmet_inventory,array[item],to_jsonb(n+1));
+            drawn_items:=drawn_items||jsonb_build_array(item);
+          end loop;
+          out_data:=jsonb_build_object('items',drawn_items,'item',drawn_items->>0);
         else raise exception 'invalid product';
       end case;
     when 'gourmet' then
@@ -120,7 +126,7 @@ begin
         xp:=10;
       end if;
     when 'gallery' then
-      if not m.is_custom_gallery_unlocked then cost:=10; m.is_custom_gallery_unlocked:=true; end if;
+      if not m.is_custom_gallery_unlocked then cost:=20; m.is_custom_gallery_unlocked:=true; end if;
     when 'unlock','select_skin' then
       if item is null or item not in ('capoo','siamese','salary','shuitun','shengnv') then
         raise exception 'invalid skin';
@@ -128,7 +134,7 @@ begin
       if action_type='select_skin' then
         if not (m.unlocked_skins ? item) then error_code:='locked'; else m.current_skin:=item; end if;
       elsif not (m.unlocked_skins ? item) then
-        cost:=10; m.unlocked_skins:=m.unlocked_skins||jsonb_build_array(item);
+        cost:=20; m.unlocked_skins:=m.unlocked_skins||jsonb_build_array(item);
       end if;
     when 'wheel' then
       if m.feed_stock<100 then error_code:='insufficient';

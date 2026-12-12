@@ -1538,6 +1538,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
     required ThemeData theme,
   }) {
     return ListTile(
+      horizontalTitleGap: 8,
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
