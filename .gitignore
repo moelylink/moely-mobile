@@ -81,7 +81,10 @@ video/
 # Test directories and assets
 assets/**/test/
 assets/pet/test/
-/test/
+/test/*
+!/test/manor*_test.dart
+!/test/download_helper_test.dart
+!/test/history_helper_test.dart
 
 # Python artifacts
 __pycache__/

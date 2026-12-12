@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/kanban_service.dart';
+import '../services/manor_store.dart';
 import '../services/widget_service.dart';
 import '../services/auth_service.dart';
 import '../utils/toast_helper.dart';
@@ -151,17 +152,20 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       return;
     }
     final service = KanbanService.instance;
-    await service.pullFromCloud(force: true);
-    if (!service.hasClaimedStarterSkin) {
-      final pickedSkinId = await service.claimStarterSkinIfNeeded();
-      if (pickedSkinId != null && mounted) {
-        _showStarterSkinDialog(pickedSkinId);
-      }
+    await service.pullFromCloud();
+    if (!mounted || service.status != ManorStatus.notFound || _drawing) return;
+    _drawing = true;
+    try {
+      await _showStarterSkinDialog();
+    } finally {
+      _drawing = false;
     }
   }
 
-  void _showStarterSkinDialog(String skinId) {
-    showGeneralDialog(
+  bool _drawing = false;
+
+  Future<void> _showStarterSkinDialog() async {
+    await showGeneralDialog(
       context: context,
       barrierDismissible: false,
       barrierLabel: 'StarterSkinDraw',
@@ -169,7 +173,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
       transitionDuration: const Duration(milliseconds: 360),
       pageBuilder: (dialogContext, _, _) {
         return _StarterSkinDrawDialog(
-          targetSkinId: skinId,
+          onClaim: KanbanService.instance.claimStarterSkinIfNeeded,
           skins: _skinMetadata,
           onRevealConfetti: () {
             if (!mounted) return;
@@ -402,6 +406,20 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         animation: KanbanService.instance,
         builder: (context, _) {
           final service = KanbanService.instance;
+          if (service.status == ManorStatus.unauthorized) {
+            return const Center(child: Text('登录状态已失效，请重新登录'));
+          }
+          if (!service.hasClaimedStarterSkin) {
+            if (service.status == ManorStatus.loading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return Center(child: FilledButton.icon(
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: service.busy ? null : _checkAndDrawStarterSkin,
+              label: Text(service.status == ManorStatus.notFound
+                  ? '开启初始伙伴' : '同步失败，点击重试'),
+            ));
+          }
           final state = service.currentState;
           final emoji = service.stateEmoji;
           final currentSkin = service.currentSkin;
@@ -895,6 +913,20 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                 child: _buildFloatingTaskBoard(theme, service),
               ),
 
+              if (service.warning != null || service.pendingFeed > 0)
+                Positioned(
+                  top: 6, left: 24, right: 24,
+                  child: Center(child: ActionChip(
+                    avatar: const Icon(Icons.sync_rounded, size: 16),
+                    label: Text([
+                      if (service.warning != null) service.warning!,
+                      if (service.pendingFeed > 0) '待同步 +${service.pendingFeed}g',
+                    ].join(' · '), maxLines: 2),
+                    onPressed: () => service.pullFromCloud(force: true),
+                  )),
+                ),
+              if (service.busy)
+                const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
               // Confetti effect overlay
               Positioned.fill(
                 child: IgnorePointer(
@@ -2254,7 +2286,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
+        return _ManorDialog(
           builder: (context, setDialogState) {
             return AlertDialog(
               backgroundColor: theme.colorScheme.surface,
@@ -2319,9 +2351,9 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             enabled: service.collectedStars >= 0.5,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final success = await service.buySpeedCardWithStars(0.5, 1);
+                              final success = await service.buy('speed');
                               if (success) {
-                                setDialogState(() {});
+                                if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
                                   ToastHelper.show(context, '兑换成功，获得 1 张时光加速卡！', type: ToastType.success);
                                 }
@@ -2344,9 +2376,9 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             enabled: service.collectedStars >= 0.3,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final success = await service.buyDoubleFeedCardWithStars(0.3, 1);
+                              final success = await service.buy('double');
                               if (success) {
-                                setDialogState(() {});
+                                if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
                                   ToastHelper.show(context, '兑换成功，获得 1 张超级加饭卡！', type: ToastType.success);
                                 }
@@ -2379,9 +2411,9 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             enabled: service.collectedStars >= 1.0,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final success = await service.buyFeedWithStars(1.0, 100);
+                              final success = await service.buy('100');
                               if (success) {
-                                setDialogState(() {});
+                                if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
                                   ToastHelper.show(context, '购买成功，获得 100g 饲料！', type: ToastType.success);
                                 }
@@ -2404,9 +2436,9 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             enabled: service.collectedStars >= 2.0,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final success = await service.buyFeedWithStars(2.0, 250);
+                              final success = await service.buy('250');
                               if (success) {
-                                setDialogState(() {});
+                                if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
                                   ToastHelper.show(context, '购买成功，获得 250g 饲料！', type: ToastType.success);
                                 }
@@ -2429,9 +2461,9 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             enabled: service.collectedStars >= 0.2,
                             color: Colors.amber.shade700,
                             onPressed: () async {
-                              final gourmet = await service.buyRandomGourmetWithStars(0.2);
+                              final gourmet = await service.buyRandomGourmetWithStars();
                               if (gourmet != null) {
-                                setDialogState(() {});
+                                if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
                                   ToastHelper.show(context, '兑换成功，获得【${gourmet.name}】x1！', type: ToastType.success);
                                 }
@@ -2526,7 +2558,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
+        return _ManorDialog(
           builder: (context, setDialogState) {
             final isEating = service.currentState == KanbanState.eating;
             final isStudying = service.currentState == KanbanState.studying;
@@ -2654,7 +2686,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                         onUse: () async {
                           final success = await service.useSpeedCard();
                           if (success) {
-                            setDialogState(() {});
+                            if (context.mounted) setDialogState(() {});
                             if (context.mounted) {
                               ToastHelper.show(context, '加速卡生效，时间快进 1 小时！', type: ToastType.success);
                               final size = MediaQuery.of(context).size;
@@ -2680,7 +2712,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                         onUse: () async {
                           final success = await service.useDoubleFeedCard();
                           if (success) {
-                            setDialogState(() {});
+                            if (context.mounted) setDialogState(() {});
                             if (context.mounted) {
                               ToastHelper.show(context, '加饭卡生效，双倍大餐就绪！', type: ToastType.success);
                               final size = MediaQuery.of(context).size;
@@ -2818,7 +2850,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
+        return _ManorDialog(
           builder: (context, setDialogState) {
             String leftTime = '';
             if (service.eatingEndTime != null) {
@@ -3088,7 +3120,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
+        return _ManorDialog(
           builder: (context, setDialogState) {
             final maxListHeight = math.min(
               MediaQuery.of(context).size.height * 0.55,
@@ -3229,7 +3261,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                           onPressed: () async {
                             final success = await service.selectSkin(id);
                             if (success) {
-                              setDialogState(() {});
+                              if (context.mounted) setDialogState(() {});
                               if (context.mounted) {
                                 ToastHelper.show(context, '换装成功！', type: ToastType.success);
                               }
@@ -3263,9 +3295,9 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                           ),
                           onPressed: canAfford
                               ? () async {
-                                  final success = await service.unlockSkin(id, cost.toDouble());
+                                  final success = await service.unlockSkin(id);
                                   if (success) {
-                                    setDialogState(() {});
+                                    if (context.mounted) setDialogState(() {});
                                     if (context.mounted) {
                                       ToastHelper.show(context, '成功解锁 $name！', type: ToastType.success);
                                     }
@@ -3390,7 +3422,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
+        return _ManorDialog(
           builder: (context, setDialogState) {
             final canClaim = service.canClaimDailyFeed;
             return AlertDialog(
@@ -3423,7 +3455,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                             onPressed: () async {
                               final success = await service.claimDailyFeed();
                               if (success) {
-                                setDialogState(() {});
+                                if (context.mounted) setDialogState(() {});
                                 if (context.mounted) {
                                   ToastHelper.show(context, '签到成功，领取 100g 饲料！', type: ToastType.success);
                                 }
@@ -3459,7 +3491,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
   void _showLuckyWheelDialog(BuildContext context, KanbanService service) {
     showDialog(
       context: context,
-      barrierDismissible: true,
+      barrierDismissible: false,
       builder: (dialogContext) {
         return _LuckyWheelDialogContent(
           service: service,
@@ -3472,6 +3504,34 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
         );
       },
     ).then((_) => service.pushToCloud());
+  }
+}
+
+class _ManorDialog extends StatelessWidget {
+  const _ManorDialog({required this.builder});
+  final StatefulWidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final service = KanbanService.instance;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) => Stack(
+        alignment: Alignment.center,
+        children: [
+          AbsorbPointer(absorbing: service.busy, child: StatefulBuilder(builder: builder)),
+          if (service.busy) const CircularProgressIndicator(),
+          if (service.warning != null)
+            SafeArea(child: Align(alignment: Alignment.topCenter, child: Material(
+              borderRadius: BorderRadius.circular(12),
+              child: TextButton(
+                onPressed: () => service.pullFromCloud(force: true),
+                child: Text(service.warning!),
+              ),
+            ))),
+        ],
+      ),
+    );
   }
 }
 
@@ -3575,6 +3635,10 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
   Future<void> _startSpin() async {
     if (_isSpinning) return;
 
+    if (widget.service.status != ManorStatus.loaded) {
+      ToastHelper.show(context, '当前处于离线状态，请联网后操作', type: ToastType.warning);
+      return;
+    }
     if (widget.service.feedStock < 100) {
       ToastHelper.show(context, '饲料不足 100g 无法抽奖，快去完成任务领饲料吧！', type: ToastType.warning);
       return;
@@ -3587,11 +3651,12 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
     });
 
     final result = await widget.service.spinLuckyWheel();
+    if (!mounted) return;
     if (result == null) {
       if (mounted) {
         setState(() {
           _isSpinning = false;
-          _resultMessage = '消耗 100g 饲料抽奖，好运连连！';
+          _resultMessage = widget.service.warning ?? '抽奖失败，请重试';
         });
       }
       return;
@@ -3619,10 +3684,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
     );
 
     _spinController.reset();
-    _spinController.forward().then((_) async {
-      // 动画停止后正式发放奖品与通知数据更新
-      await widget.service.claimWheelPrize(prize);
-
+    _spinController.forward().then((_) {
       if (!mounted) return;
       _currentRotation = endAngle % (2 * math.pi);
       setState(() {
@@ -3650,7 +3712,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
     final isDark = theme.brightness == Brightness.dark;
     final service = widget.service;
 
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: theme.colorScheme.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       insetPadding: _dialogInsetPadding,
@@ -3864,6 +3926,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
         ),
       ],
     );
+    return PopScope(canPop: !_isSpinning, child: dialog);
   }
 }
 
@@ -5082,19 +5145,18 @@ class _BubbleTrianglePainter extends CustomPainter {
 
 enum _StarterDrawPhase {
   ready,
-  shaking,
-  roulette,
+  rolling,
   revealed,
 }
 
 class _StarterSkinDrawDialog extends StatefulWidget {
-  final String targetSkinId;
+  final Future<String?> Function() onClaim;
   final List<Map<String, dynamic>> skins;
   final VoidCallback onRevealConfetti;
   final VoidCallback onConfirm;
 
   const _StarterSkinDrawDialog({
-    required this.targetSkinId,
+    required this.onClaim,
     required this.skins,
     required this.onRevealConfetti,
     required this.onConfirm,
@@ -5105,115 +5167,93 @@ class _StarterSkinDrawDialog extends StatefulWidget {
 }
 
 class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
-    with TickerProviderStateMixin {
-  late AnimationController _ambientController;
-  late AnimationController _shakeController;
-  late AnimationController _revealController;
+    with SingleTickerProviderStateMixin {
+  static const double _cardWidth = 108.0;
+  static const double _cardSpacing = 12.0;
+  static const double _itemExtent = _cardWidth + _cardSpacing;
+  static const int _totalLaps = 8;
+
+  late final ScrollController _scrollController;
+  late final AnimationController _revealController;
 
   _StarterDrawPhase _phase = _StarterDrawPhase.ready;
-  int _activeIndex = 0;
-  Timer? _rouletteTimer;
+  int _lastHapticSlot = -1;
+  double _viewportWidth = 280.0;
 
-  static const List<int> _rouletteStepDurationsMs = [
-    65,
-    70,
-    75,
-    85,
-    95,
-    110,
-    130,
-    155,
-    185,
-    220,
-    265,
-    320,
-  ];
-
+  bool _requesting = false;
+  String? _picked;
   int get _targetIndex {
-    final idx = widget.skins.indexWhere((s) => s['id'] == widget.targetSkinId);
+    final idx = widget.skins.indexWhere((s) => s['id'] == _picked);
     return idx >= 0 ? idx : 0;
+  }
+
+  int get _targetSlot => (_totalLaps - 2) * widget.skins.length + _targetIndex;
+
+  double _offsetForSlot(int slot, double viewportWidth) {
+    final centerPadding = (viewportWidth - _itemExtent) / 2;
+    return (slot * _itemExtent + centerPadding - (viewportWidth - _itemExtent) / 2)
+        .clamp(0.0, double.infinity);
   }
 
   @override
   void initState() {
     super.initState();
-    _ambientController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    )..repeat();
-
-    _shakeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 520),
-    );
-
+    _scrollController = ScrollController();
+    _scrollController.addListener(_onReelScroll);
     _revealController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 680),
+      duration: const Duration(milliseconds: 480),
     );
+  }
+
+  void _onReelScroll() {
+    if (_phase != _StarterDrawPhase.rolling || !_scrollController.hasClients) return;
+    final currentSlot = (_scrollController.offset / _itemExtent).round();
+    if (currentSlot != _lastHapticSlot) {
+      _lastHapticSlot = currentSlot;
+      HapticFeedback.selectionClick();
+    }
   }
 
   @override
   void dispose() {
-    _rouletteTimer?.cancel();
-    _ambientController.dispose();
-    _shakeController.dispose();
+    _scrollController.removeListener(_onReelScroll);
+    _scrollController.dispose();
     _revealController.dispose();
     super.dispose();
   }
 
-  void _startDrawAnimation() {
-    if (_phase != _StarterDrawPhase.ready) return;
+  Future<void> _startDrawAnimation() async {
+    if (_requesting || _phase != _StarterDrawPhase.ready || !_scrollController.hasClients) return;
+    setState(() => _requesting = true);
+    final service = KanbanService.instance;
+    if (service.status == ManorStatus.offline) {
+      await service.pullFromCloud(force: true);
+    }
+    if (!mounted) return;
+    final picked = service.status == ManorStatus.loaded
+        ? service.currentSkin : await widget.onClaim();
+    if (!mounted) return;
+    if (picked == null) {
+      setState(() => _requesting = false);
+      ToastHelper.show(context, '领取失败，请联网后重试', type: ToastType.warning);
+      return;
+    }
+    _picked = picked;
     HapticFeedback.mediumImpact();
     setState(() {
-      _phase = _StarterDrawPhase.shaking;
+      _phase = _StarterDrawPhase.rolling;
     });
 
-    _shakeController.forward(from: 0.0).whenComplete(() {
-      if (!mounted) return;
-      _beginRoulette();
-    });
-  }
+    final targetOffset = _offsetForSlot(_targetSlot, _viewportWidth);
+    await _scrollController.animateTo(
+      targetOffset,
+      duration: const Duration(milliseconds: 2400),
+      curve: Curves.easeOutQuart,
+    );
 
-  void _beginRoulette() {
-    final total = widget.skins.length;
-    final steps = _rouletteStepDurationsMs.length;
-    final startIndex = ((_targetIndex - (steps - 1)) % total + total) % total;
-
+    if (!mounted) return;
     setState(() {
-      _phase = _StarterDrawPhase.roulette;
-      _activeIndex = startIndex;
-    });
-    HapticFeedback.selectionClick();
-    _scheduleRouletteStep(step: 1, currentIndex: startIndex);
-  }
-
-  void _scheduleRouletteStep({required int step, required int currentIndex}) {
-    _rouletteTimer?.cancel();
-    final delayMs = _rouletteStepDurationsMs[step - 1];
-    _rouletteTimer = Timer(Duration(milliseconds: delayMs), () {
-      if (!mounted) return;
-      final nextIndex = (currentIndex + 1) % widget.skins.length;
-      setState(() {
-        _activeIndex = nextIndex;
-      });
-      HapticFeedback.selectionClick();
-
-      if (step >= _rouletteStepDurationsMs.length - 1) {
-        // Hold briefly on the landed target skin, then pop reveal
-        _rouletteTimer = Timer(const Duration(milliseconds: 200), () {
-          if (!mounted) return;
-          _enterRevealedPhase();
-        });
-      } else {
-        _scheduleRouletteStep(step: step + 1, currentIndex: nextIndex);
-      }
-    });
-  }
-
-  void _enterRevealedPhase() {
-    setState(() {
-      _activeIndex = _targetIndex;
       _phase = _StarterDrawPhase.revealed;
     });
     HapticFeedback.mediumImpact();
@@ -5226,110 +5266,338 @@ class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final targetSkin = widget.skins[_targetIndex];
-    final currentSkin = widget.skins[_activeIndex];
 
     return Dialog(
       backgroundColor: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       insetPadding: _dialogInsetPadding,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.auto_awesome_rounded, color: Colors.amber.shade600, size: 22),
-                const SizedBox(width: 8),
-                const Text(
-                  '欢迎来到萌哩小屋',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                ),
-              ],
+            const Text(
+              '欢迎来到萌哩小屋',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             const SizedBox(height: 6),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               child: Text(
                 switch (_phase) {
-                  _StarterDrawPhase.ready => '点击开启你的专属初始伙伴盲盒',
-                  _StarterDrawPhase.shaking => '正在唤醒盲盒中的萌哩伙伴…',
-                  _StarterDrawPhase.roulette => '命运轮转中，谁会来到小屋呢…',
-                  _StarterDrawPhase.revealed => '太棒啦！你的专属初始伙伴已就位',
+                  _StarterDrawPhase.ready => '点击开启你的专属初始伙伴',
+                  _StarterDrawPhase.rolling => '正在抽取你的初始伙伴…',
+                  _StarterDrawPhase.revealed => '已为你匹配到专属初始伙伴',
                 },
                 key: ValueKey(_phase),
                 style: TextStyle(
-                  fontSize: 12.5,
-                  color: isDark ? Colors.white70 : Colors.black54,
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                 ),
               ),
             ),
             const SizedBox(height: 20),
 
-            // Central Animated Stage
-            _buildCentralStage(isDark, currentSkin, targetSkin),
+            // Horizontal decelerating card reel
+            LayoutBuilder(
+              builder: (context, constraints) {
+                _viewportWidth = constraints.maxWidth;
+                final sidePadding = (_viewportWidth - _itemExtent) / 2;
+                final totalSlots = widget.skins.length * _totalLaps;
 
-            const SizedBox(height: 18),
+                return SizedBox(
+                  height: 148,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Rolling / Revealed horizontal card reel (always mounted so ScrollController is ready)
+                      AnimatedOpacity(
+                        opacity: _phase == _StarterDrawPhase.ready ? 0.0 : 1.0,
+                        duration: const Duration(milliseconds: 180),
+                        child: ShaderMask(
+                          shaderCallback: (bounds) => const LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              Colors.white,
+                              Colors.white,
+                              Colors.transparent,
+                            ],
+                            stops: [0.0, 0.14, 0.86, 1.0],
+                          ).createShader(bounds),
+                          blendMode: BlendMode.dstIn,
+                          child: ListView.builder(
+                            controller: _scrollController,
+                            scrollDirection: Axis.horizontal,
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: sidePadding.clamp(0.0, double.infinity),
+                            ),
+                            itemExtent: _itemExtent,
+                            itemCount: totalSlots,
+                            itemBuilder: (context, slotIndex) {
+                              final skin = widget.skins[slotIndex % widget.skins.length];
+                              final isTargetWinner =
+                                  _phase == _StarterDrawPhase.revealed &&
+                                  slotIndex == _targetSlot;
 
-            // Candidate strip (ready / shaking / roulette) OR revealed details
-            if (_phase != _StarterDrawPhase.revealed)
-              _buildCandidateStrip(isDark, theme)
-            else
-              _buildRevealedDetails(isDark, targetSkin),
-
-            const SizedBox(height: 20),
-
-            // Bottom Action Button
-            SizedBox(
-              width: double.infinity,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 240),
-                child: _phase == _StarterDrawPhase.ready
-                    ? ElevatedButton.icon(
-                        key: const ValueKey('btn_open'),
-                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                        label: const Text('开启初始伙伴', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.amber.shade600,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                              return Center(
+                                child: AnimatedScale(
+                                  scale: isTargetWinner ? 1.06 : 0.96,
+                                  duration: const Duration(milliseconds: 320),
+                                  curve: Curves.easeOutBack,
+                                  child: Container(
+                                    width: _cardWidth,
+                                    height: 132,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isTargetWinner
+                                          ? theme.colorScheme.primary.withValues(
+                                              alpha: isDark ? 0.16 : 0.1,
+                                            )
+                                          : (isDark
+                                              ? Colors.white.withValues(alpha: 0.05)
+                                              : Colors.black.withValues(alpha: 0.03)),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: isTargetWinner
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.outlineVariant
+                                                .withValues(alpha: 0.35),
+                                        width: isTargetWinner ? 1.6 : 0.8,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(4),
+                                            child: Image.asset(
+                                              skin['thumbnail'] as String,
+                                              fit: BoxFit.contain,
+                                              errorBuilder: (_, _, _) => Icon(
+                                                Icons.pets_rounded,
+                                                size: 36,
+                                                color: theme.colorScheme.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          skin['name'] as String,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: isTargetWinner
+                                                ? FontWeight.bold
+                                                : FontWeight.w600,
+                                            color: isTargetWinner
+                                                ? theme.colorScheme.primary
+                                                : theme.colorScheme.onSurface
+                                                    .withValues(alpha: 0.85),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         ),
-                        onPressed: _startDrawAnimation,
-                      )
-                    : _phase == _StarterDrawPhase.revealed
-                        ? ElevatedButton.icon(
-                            key: const ValueKey('btn_confirm'),
-                            icon: const Icon(Icons.pets_rounded, size: 18),
-                            label: const Text('开始陪伴之旅', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: theme.colorScheme.primary,
-                              foregroundColor: theme.colorScheme.onPrimary,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            onPressed: widget.onConfirm,
-                          )
-                        : Container(
-                            key: const ValueKey('btn_drawing'),
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Text(
-                              '抽取中…',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13.5,
-                                color: Colors.amber.shade700,
+                      ),
+                      // Initial state: three mystery '?' cards (left, center, right)
+                      IgnorePointer(
+                        ignoring: _phase != _StarterDrawPhase.ready,
+                        child: AnimatedOpacity(
+                          opacity: _phase == _StarterDrawPhase.ready ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 180),
+                          child: ShaderMask(
+                            shaderCallback: (bounds) => const LinearGradient(
+                              colors: [
+                                Colors.transparent,
+                                Colors.white,
+                                Colors.white,
+                                Colors.transparent,
+                              ],
+                              stops: [0.0, 0.14, 0.86, 1.0],
+                            ).createShader(bounds),
+                            blendMode: BlendMode.dstIn,
+                            child: OverflowBox(
+                              maxWidth: _itemExtent * 3,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: List.generate(3, (i) {
+                                  final isCenter = i == 1;
+                                  return Container(
+                                    width: _cardWidth,
+                                    height: 132,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: _cardSpacing / 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isCenter
+                                          ? theme.colorScheme.primary.withValues(
+                                              alpha: isDark ? 0.12 : 0.07,
+                                            )
+                                          : (isDark
+                                              ? Colors.white.withValues(alpha: 0.05)
+                                              : Colors.black.withValues(alpha: 0.03)),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: theme.colorScheme.outlineVariant
+                                            .withValues(alpha: 0.35),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.question_mark_rounded,
+                                          size: 36,
+                                          color: isCenter
+                                              ? theme.colorScheme.primary
+                                              : theme.colorScheme.onSurface
+                                                  .withValues(alpha: 0.35),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          '未知伙伴',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: isCenter
+                                                ? theme.colorScheme.primary
+                                                    .withValues(alpha: 0.85)
+                                                : theme.colorScheme.onSurface
+                                                    .withValues(alpha: 0.45),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }),
                               ),
                             ),
                           ),
+                        ),
+                      ),
+                      // Center focus frame indicator
+                      IgnorePointer(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 260),
+                          width: _cardWidth + 4,
+                          height: 136,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: _phase == _StarterDrawPhase.revealed
+                                  ? Colors.transparent
+                                  : theme.colorScheme.primary.withValues(
+                                      alpha: _phase == _StarterDrawPhase.rolling
+                                          ? 0.75
+                                          : 0.35,
+                                    ),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+
+            // Revealed details (smooth height expansion)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              child: _phase == _StarterDrawPhase.revealed
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: _buildRevealedDetails(theme, isDark, targetSkin),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+
+            const SizedBox(height: 20),
+
+            // Full-width bottom action button
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    ...previousChildren,
+                    if (currentChild != null) currentChild,
+                  ],
+                ),
+                child: switch (_phase) {
+                  _StarterDrawPhase.ready => SizedBox(
+                      key: const ValueKey('btn_open'),
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: Text(
+                          _requesting ? '领取中…' : '开启初始伙伴',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: _requesting ? null : _startDrawAnimation,
+                      ),
+                    ),
+                  _StarterDrawPhase.rolling => Container(
+                      key: const ValueKey('btn_drawing'),
+                      width: double.infinity,
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        '抽取中…',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  _StarterDrawPhase.revealed => SizedBox(
+                      key: const ValueKey('btn_confirm'),
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.pets_rounded, size: 18),
+                        label: const Text(
+                          '开始陪伴之旅',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: widget.onConfirm,
+                      ),
+                    ),
+                },
               ),
             ),
           ],
@@ -5338,242 +5606,52 @@ class _StarterSkinDrawDialogState extends State<_StarterSkinDrawDialog>
     );
   }
 
-  Widget _buildCentralStage(
+  Widget _buildRevealedDetails(
+    ThemeData theme,
     bool isDark,
-    Map<String, dynamic> currentSkin,
     Map<String, dynamic> targetSkin,
   ) {
-    return SizedBox(
-      width: 152,
-      height: 152,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_ambientController, _shakeController, _revealController]),
-        builder: (context, _) {
-          final ambientAngle = _ambientController.value * 2 * math.pi;
-          final floatY = _phase == _StarterDrawPhase.ready
-              ? math.sin(ambientAngle) * 5.0
-              : 0.0;
-
-          final shakeProgress = _shakeController.value;
-          final shakeAngle = _phase == _StarterDrawPhase.shaking
-              ? math.sin(shakeProgress * math.pi * 8) * 0.16 * (1.0 - shakeProgress * 0.2)
-              : 0.0;
-          final shakeScale = _phase == _StarterDrawPhase.shaking
-              ? (shakeProgress < 0.75
-                  ? 1.0 - shakeProgress * 0.12
-                  : 0.91 + (shakeProgress - 0.75) * 0.6)
-              : 1.0;
-
-          final revealPop = _phase == _StarterDrawPhase.revealed
-              ? Curves.elasticOut.transform(_revealController.value.clamp(0.0, 1.0))
-              : 1.0;
-          final revealScale = _phase == _StarterDrawPhase.revealed
-              ? 0.68 + 0.32 * revealPop
-              : 1.0;
-
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              // Soft rotating halo ring
-              Transform.rotate(
-                angle: _phase == _StarterDrawPhase.roulette ? ambientAngle * 2.5 : ambientAngle,
-                child: Container(
-                  width: 138,
-                  height: 138,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.amber.withValues(
-                        alpha: _phase == _StarterDrawPhase.revealed ? 0.55 : 0.32,
-                      ),
-                      width: 2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.amber.withValues(
-                          alpha: _phase == _StarterDrawPhase.revealed ? 0.24 : 0.12,
-                        ),
-                        blurRadius: _phase == _StarterDrawPhase.revealed ? 20 : 12,
-                        spreadRadius: _phase == _StarterDrawPhase.revealed ? 2 : 0,
-                      ),
-                    ],
-                  ),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Transform.translate(
-                      offset: const Offset(0, -6),
-                      child: Icon(
-                        Icons.star_rounded,
-                        size: 14,
-                        color: Colors.amber.shade500,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Center card / mystery box
-              Transform.translate(
-                offset: Offset(0, floatY),
-                child: Transform.rotate(
-                  angle: shakeAngle,
-                  child: Transform.scale(
-                    scale: shakeScale * revealScale,
-                    child: Container(
-                      width: 114,
-                      height: 114,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E293B) : Colors.amber.shade50,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.amber.withValues(alpha: 0.78),
-                          width: 2.2,
-                        ),
-                      ),
-                      child: _buildStageContent(currentSkin, targetSkin),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildStageContent(
-    Map<String, dynamic> currentSkin,
-    Map<String, dynamic> targetSkin,
-  ) {
-    if (_phase == _StarterDrawPhase.ready || _phase == _StarterDrawPhase.shaking) {
-      return Center(
-        child: Icon(
-          Icons.card_giftcard_rounded,
-          size: 52,
-          color: Colors.amber.shade600,
-        ),
-      );
-    }
-
-    final displaySkin = _phase == _StarterDrawPhase.revealed ? targetSkin : currentSkin;
-    return AnimatedSwitcher(
-      duration: Duration(milliseconds: _phase == _StarterDrawPhase.roulette ? 55 : 220),
-      transitionBuilder: (child, anim) {
-        return FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.84, end: 1.0).animate(anim),
-            child: child,
-          ),
-        );
-      },
-      child: Image.asset(
-        displaySkin['thumbnail'] as String,
-        key: ValueKey('${_phase.name}_${displaySkin['id']}'),
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => const Icon(Icons.pets_rounded, size: 48, color: Colors.amber),
-      ),
-    );
-  }
-
-  Widget _buildCandidateStrip(bool isDark, ThemeData theme) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(widget.skins.length, (i) {
-            final skin = widget.skins[i];
-            final isHighlighted = _phase == _StarterDrawPhase.roulette && i == _activeIndex;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 90),
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: isHighlighted ? 42 : 36,
-              height: isHighlighted ? 42 : 36,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isHighlighted
-                    ? Colors.amber.withValues(alpha: 0.22)
-                    : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04)),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isHighlighted
-                      ? Colors.amber.shade600
-                      : theme.colorScheme.outline.withValues(alpha: 0.2),
-                  width: isHighlighted ? 2 : 1,
-                ),
-              ),
-              child: Image.asset(
-                skin['thumbnail'] as String,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(Icons.pets_rounded, size: 16),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          _phase == _StarterDrawPhase.roulette
-              ? (widget.skins[_activeIndex]['name'] as String)
-              : '共 ${widget.skins.length} 位可爱伙伴随机登场',
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: _phase == _StarterDrawPhase.roulette ? FontWeight.bold : FontWeight.normal,
-            color: _phase == _StarterDrawPhase.roulette
-                ? Colors.amber.shade700
-                : (isDark ? Colors.white60 : Colors.black54),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRevealedDetails(bool isDark, Map<String, dynamic> targetSkin) {
     final textAnim = CurvedAnimation(
       parent: _revealController,
-      curve: const Interval(0.18, 1.0, curve: Curves.easeOutCubic),
+      curve: const Interval(0.1, 1.0, curve: Curves.easeOutCubic),
     );
     return FadeTransition(
       opacity: textAnim,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.16),
+          begin: const Offset(0, 0.14),
           end: Offset.zero,
         ).animate(textAnim),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              targetSkin['name'] as String,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17.5),
-            ),
-            const SizedBox(height: 6),
-            Text(
               targetSkin['desc'] as String,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white70 : Colors.black54),
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+              ),
             ),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.purple.withValues(alpha: 0.1),
+                color: theme.colorScheme.primary.withValues(alpha: isDark ? 0.14 : 0.08),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.checkroom_rounded, size: 15, color: Colors.purpleAccent),
-                  SizedBox(width: 6),
+                  Icon(Icons.checkroom_rounded, size: 15, color: theme.colorScheme.primary),
+                  const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       '其他皮肤可在【衣帽间】花费 10 颗星星解锁',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.purpleAccent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.primary,
                       ),
                     ),
                   ),

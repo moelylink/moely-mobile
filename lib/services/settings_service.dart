@@ -36,6 +36,7 @@ class AppSettings extends ChangeNotifier {
   bool _autoCheckUpdate = true;
   bool _debugMode = false;
   bool _hasSeenOnboarding = false;
+  bool _hasSeenFeatureIntro = false;
   String _lastSeenNoticeHash = '';
   String _pendingAuthState = '';
   int _pendingAuthStateAt = 0;
@@ -86,6 +87,7 @@ class AppSettings extends ChangeNotifier {
   bool get autoCheckUpdate => _autoCheckUpdate;
   bool get debugMode => _debugMode;
   bool get hasSeenOnboarding => _hasSeenOnboarding;
+  bool get hasSeenFeatureIntro => _hasSeenFeatureIntro;
   String get lastSeenNoticeHash => _lastSeenNoticeHash;
   String get pendingAuthState => _pendingAuthState;
   int get pendingAuthStateAt => _pendingAuthStateAt;
@@ -162,6 +164,11 @@ class AppSettings extends ChangeNotifier {
         }
         if (data['hasSeenOnboarding'] != null) {
           _hasSeenOnboarding = data['hasSeenOnboarding'];
+        }
+        if (data['hasSeenFeatureIntro'] != null) {
+          _hasSeenFeatureIntro = data['hasSeenFeatureIntro'] == true;
+        } else if (_hasSeenOnboarding) {
+          _hasSeenFeatureIntro = true;
         }
         if (data['lastSeenNoticeHash'] != null) {
           _lastSeenNoticeHash = data['lastSeenNoticeHash'];
@@ -257,6 +264,7 @@ class AppSettings extends ChangeNotifier {
         'autoCheckUpdate': _autoCheckUpdate,
         'debugMode': _debugMode,
         'hasSeenOnboarding': _hasSeenOnboarding,
+        'hasSeenFeatureIntro': _hasSeenFeatureIntro,
         'lastSeenNoticeHash': _lastSeenNoticeHash,
         'pendingAuthState': _pendingAuthState,
         'pendingAuthStateAt': _pendingAuthStateAt,
@@ -417,6 +425,12 @@ class AppSettings extends ChangeNotifier {
     _hasSeenOnboarding = seen;
     save();
     notifyListeners();
+  }
+
+  void setHasSeenFeatureIntro(bool seen) {
+    if (_hasSeenFeatureIntro == seen) return;
+    _hasSeenFeatureIntro = seen;
+    save();
   }
 
   void setLastSeenNoticeHash(String hash) {

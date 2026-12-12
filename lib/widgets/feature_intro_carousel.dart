@@ -28,7 +28,7 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
 
   late final PageController _pageController;
   late final AnimationController _ambientController;
-  double _currentPage = 0.0;
+  late final ValueNotifier<double> _currentPageNotifier;
 
   static const List<Color> _presetColors = [
     Color(0xFF8B5CF6), // 皇家紫
@@ -44,26 +44,42 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
   void initState() {
     super.initState();
     final safeInitial = widget.initialPage.clamp(0, _totalPages - 1);
-    _currentPage = safeInitial.toDouble();
+    _currentPageNotifier = ValueNotifier<double>(safeInitial.toDouble());
+    _ambientController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    );
+    if (safeInitial < _featureCount) {
+      _ambientController.repeat();
+    }
     _pageController = PageController(initialPage: safeInitial)
       ..addListener(() {
         if (_pageController.hasClients && _pageController.page != null) {
           final page = _pageController.page!.clamp(0.0, _totalPages - 1.0);
-          setState(() {
-            _currentPage = page;
-          });
+          if (_currentPageNotifier.value != page) {
+            _currentPageNotifier.value = page;
+          }
+          _syncAmbientAnimation(page);
           widget.onPageProgress?.call(page);
         }
       });
-    _ambientController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 6),
-    )..repeat();
+  }
+
+  void _syncAmbientAnimation(double page) {
+    final shouldAnimate = page < _featureCount - 0.01;
+    if (shouldAnimate) {
+      if (!_ambientController.isAnimating) {
+        _ambientController.repeat();
+      }
+    } else if (_ambientController.isAnimating) {
+      _ambientController.stop();
+    }
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _currentPageNotifier.dispose();
     _ambientController.dispose();
     super.dispose();
   }
@@ -81,10 +97,6 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    // Fade out the shared stage & bottom bar as user swipes from the last feature (6.0) into login (7.0)
-    final stageOpacity =
-        (1.0 - (_currentPage - (_featureCount - 1)).clamp(0.0, 1.0));
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
@@ -97,20 +109,30 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
             Expanded(
               child: Stack(
                 children: [
-                  // 1. Upper-middle crisp icon / logo stage (always slot 0)
+                  // 1. Upper-middle crisp icon / logo stage (rebuilds locally via ValueListenableBuilder)
                   Positioned(
                     top: stageTop,
                     left: 0,
                     right: 0,
                     child: IgnorePointer(
-                      child: Opacity(
-                        opacity: stageOpacity,
-                        child: SizedBox(
-                          height: stageHeight,
-                          child: Center(
-                            child: _buildStageVisual(theme),
-                          ),
-                        ),
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _currentPageNotifier,
+                        builder: (context, currentPage, _) {
+                          final stageOpacity =
+                              (1.0 - (currentPage - (_featureCount - 1)).clamp(0.0, 1.0));
+                          if (stageOpacity <= 0.01) {
+                            return const SizedBox.shrink();
+                          }
+                          return Opacity(
+                            opacity: stageOpacity,
+                            child: SizedBox(
+                              height: stageHeight,
+                              child: Center(
+                                child: _buildStageVisual(theme, currentPage),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -131,12 +153,17 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
                         if (index == _totalPages - 1) {
                           return widget.loginPage;
                         }
-                        final offset = (_currentPage - index).clamp(-1.0, 1.0);
-                        return _buildFeaturePage(
-                          theme: theme,
-                          index: index,
-                          offset: offset,
-                          textTop: stageTop + stageHeight + 20,
+                        return ValueListenableBuilder<double>(
+                          valueListenable: _currentPageNotifier,
+                          builder: (context, currentPage, _) {
+                            final offset = (currentPage - index).clamp(-1.0, 1.0);
+                            return _buildFeaturePage(
+                              theme: theme,
+                              index: index,
+                              offset: offset,
+                              textTop: stageTop + stageHeight + 20,
+                            );
+                          },
                         );
                       },
                     ),
@@ -145,47 +172,54 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
               ),
             ),
 
-            // 3. Dedicated bottom bar (never overlaps PageView content)
-            ClipRect(
-              child: Align(
-                alignment: Alignment.topCenter,
-                heightFactor: stageOpacity,
-                child: IgnorePointer(
-                  ignoring: stageOpacity <= 0.01,
-                  child: Opacity(
-                    opacity: stageOpacity,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _IntroDotIndicator(
-                            count: _totalPages,
-                            currentPage: _currentPage,
-                            activeColor: theme.colorScheme.primary,
-                            inactiveColor: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.18),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: _jumpToLogin,
-                            child: Text(
-                              _currentPage >= _featureCount - 1.5
-                                  ? '前往登录'
-                                  : '跳过介绍，直接登录',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.primary,
+            // 3. Dedicated bottom bar (rebuilds locally via ValueListenableBuilder)
+            ValueListenableBuilder<double>(
+              valueListenable: _currentPageNotifier,
+              builder: (context, currentPage, _) {
+                final stageOpacity =
+                    (1.0 - (currentPage - (_featureCount - 1)).clamp(0.0, 1.0));
+                return ClipRect(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: stageOpacity,
+                    child: IgnorePointer(
+                      ignoring: stageOpacity <= 0.01,
+                      child: Opacity(
+                        opacity: stageOpacity,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _IntroDotIndicator(
+                                count: _totalPages,
+                                currentPage: currentPage,
+                                activeColor: theme.colorScheme.primary,
+                                inactiveColor: theme.colorScheme.onSurface
+                                    .withValues(alpha: 0.18),
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              TextButton(
+                                onPressed: _jumpToLogin,
+                                child: Text(
+                                  currentPage >= _featureCount - 1.5
+                                      ? '前往登录'
+                                      : '跳过介绍，直接登录',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ],
         );
@@ -193,8 +227,8 @@ class _FeatureIntroCarouselState extends State<FeatureIntroCarousel>
     );
   }
 
-  Widget _buildStageVisual(ThemeData theme) {
-    final progress = _currentPage.clamp(0.0, _featureCount - 1.0);
+  Widget _buildStageVisual(ThemeData theme, double currentPage) {
+    final progress = currentPage.clamp(0.0, _featureCount - 1.0);
     final logoOpacity = (1.0 - progress * 1.45).clamp(0.0, 1.0);
     final logoScale = (1.0 - progress * 0.25).clamp(0.65, 1.0);
 

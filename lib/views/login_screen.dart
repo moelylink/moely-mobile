@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/toast_helper.dart';
 import '../utils/browser_helper.dart';
 import '../services/auth_service.dart';
+import '../services/settings_service.dart';
 import '../services/url_handler_service.dart';
 import '../widgets/feature_intro_carousel.dart';
 
@@ -28,12 +29,15 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  bool get _shouldStartOnLogin =>
+      AppSettings.instance.hasSeenFeatureIntro || Navigator.canPop(context);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_initializedPage) {
       _initializedPage = true;
-      _loginFactor.value = Navigator.canPop(context) ? 1.0 : 0.0;
+      _loginFactor.value = _shouldStartOnLogin ? 1.0 : 0.0;
     }
   }
 
@@ -44,6 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleWebLogin() async {
+    AppSettings.instance.setHasSeenFeatureIntro(true);
     setState(() {
       _isLoading = true;
     });
@@ -126,9 +131,12 @@ class _LoginScreenState extends State<LoginScreen> {
           // 1. Feature Intro Carousel with Login Screen on the rightmost page
           SafeArea(
             child: FeatureIntroCarousel(
-              initialPage: Navigator.canPop(context) ? 7 : 0,
+              initialPage: _shouldStartOnLogin ? 7 : 0,
               loginPage: _buildLoginPage(theme),
               onPageProgress: (page) {
+                if (page >= 6.95 && !AppSettings.instance.hasSeenFeatureIntro) {
+                  AppSettings.instance.setHasSeenFeatureIntro(true);
+                }
                 final t = (page - 6.0).clamp(0.0, 1.0);
                 if (_loginFactor.value != t) {
                   _loginFactor.value = t;

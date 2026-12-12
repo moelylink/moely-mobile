@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'local_store.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'cache_helper.dart';
@@ -16,16 +19,16 @@ class HistoryItem {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'thumbnailUrl': thumbnailUrl,
-        'timestamp': timestamp.toIso8601String(),
-      };
+    'id': id,
+    'thumbnailUrl': thumbnailUrl,
+    'timestamp': timestamp.toIso8601String(),
+  };
 
   factory HistoryItem.fromJson(Map<String, dynamic> json) => HistoryItem(
-        id: json['id'] as String,
-        thumbnailUrl: json['thumbnailUrl'] as String,
-        timestamp: DateTime.parse(json['timestamp'] as String),
-      );
+    id: json['id'] as String,
+    thumbnailUrl: json['thumbnailUrl'] as String,
+    timestamp: DateTime.parse(json['timestamp'] as String),
+  );
 }
 
 class HistoryHelper {
@@ -47,100 +50,148 @@ class HistoryHelper {
     return imgDir;
   }
 
-  /// Add an item to history (max 100 items, moves duplicates to the top)
-  static Future<void> addToHistory(String id, String thumbnailUrl) async {
-    try {
-      final file = await _getHistoryFile();
-      List<HistoryItem> items = [];
-      
-      if (file.existsSync()) {
-        final content = await file.readAsString();
-        final List<dynamic> jsonList = json.decode(content);
-        items = jsonList.map((e) => HistoryItem.fromJson(e)).toList();
-      }
+  static final _queue = SerialQueue();
+  static final _downloads = <String, CancelToken>{};
+  static final _undo = <String, Timer>{};
+  static const _undoTime = Duration(seconds: 5);
 
-      // Remove existing item to avoid duplicates and put new one at the top
-      items.removeWhere((item) => item.id == id);
-      
-      // Add new item at the top (index 0)
-      items.insert(
-        0,
-        HistoryItem(
-          id: id,
-          thumbnailUrl: thumbnailUrl,
-          timestamp: DateTime.now(),
-        ),
-      );
-
-      // Cap at 100 items
-      if (items.length > 100) {
-        items = items.sublist(0, 100);
-      }
-
-      final jsonString = json.encode(items.map((e) => e.toJson()).toList());
-      await file.writeAsString(jsonString);
-
-      // Asynchronously cache history preview images into the favorites cache scope
-      Future.microtask(() async {
-        try {
-          final imgDir = await getHistoryImagesDir();
-          final localFile = File('${imgDir.path}/$id.jpg');
-          if (!localFile.existsSync() && thumbnailUrl.isNotEmpty) {
-            final dio = UserAgentService.createDio();
-            await dio.download(thumbnailUrl, localFile.path);
-          }
-        } catch (_) {}
-      });
-    } catch (_) {}
+  static Future<List<HistoryItem>> _read() async {
+    final file = await _getHistoryFile();
+    if (!await file.exists()) return [];
+    return (jsonDecode(await file.readAsString()) as List)
+        .map((e) => HistoryItem.fromJson(e))
+        .toList();
   }
 
-  /// Get all browsing history items
-  static Future<List<HistoryItem>> getHistory() async {
-    try {
-      final file = await _getHistoryFile();
-      if (!file.existsSync()) return [];
-      
-      final content = await file.readAsString();
-      final List<dynamic> jsonList = json.decode(content);
-      return jsonList.map((e) => HistoryItem.fromJson(e)).toList();
-    } catch (_) {
-      return [];
+  static Future<List<HistoryItem>> getHistory() => _queue.run(_read);
+
+  static Future<void> _write(List<HistoryItem> items) async {
+    final removed = items.skip(100).toList();
+    await replaceJson(await _getHistoryFile(), items.take(100).toList());
+    for (final item in removed) {
+      await _discard(item.id);
     }
   }
 
-  /// Delete a single history item by image ID
-  static Future<void> deleteHistoryItem(String id) async {
-    try {
-      final file = await _getHistoryFile();
-      if (!file.existsSync()) return;
+  static Future<void> addToHistory(String id, String thumbnailUrl) => _queue
+      .run(() async {
+        final items = await _read();
+        _undo.remove(id)?.cancel();
+        items.removeWhere((item) => item.id == id);
+        items.insert(
+          0,
+          HistoryItem(
+            id: id,
+            thumbnailUrl: thumbnailUrl,
+            timestamp: DateTime.now(),
+          ),
+        );
+        await _write(items);
+        _preview(items.first);
+      })
+      .catchError((Object e) {
+        stderr.writeln('History write failed: $e');
+      });
 
-      final content = await file.readAsString();
-      final List<dynamic> jsonList = json.decode(content);
-      List<HistoryItem> items = jsonList.map((e) => HistoryItem.fromJson(e)).toList();
+  // The stable file name is only used for a single path component.
+  static bool _safe(String id) => RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id);
 
-      items.removeWhere((item) => item.id == id);
-
-      final jsonString = json.encode(items.map((e) => e.toJson()).toList());
-      await file.writeAsString(jsonString);
-    } catch (_) {}
+  static void _preview(HistoryItem item) {
+    final id = item.id;
+    if (!_safe(id) || item.thumbnailUrl.isEmpty || _downloads.containsKey(id))
+      return;
+    final token = CancelToken();
+    _downloads[id] = token;
+    unawaited(_download(item, token));
   }
 
-  /// Save the entire history list directly
-  static Future<void> saveHistory(List<HistoryItem> items) async {
+  static Future<void> _download(HistoryItem item, CancelToken token) async {
+    final id = item.id;
     try {
-      final file = await _getHistoryFile();
-      final jsonString = json.encode(items.map((e) => e.toJson()).toList());
-      await file.writeAsString(jsonString);
-    } catch (_) {}
+      final dir = await getHistoryImagesDir();
+      final file = File('${dir.path}/$id.jpg');
+      if (token.isCancelled || await file.exists()) return;
+      final response = await UserAgentService.createDio().get<List<int>>(
+        item.thumbnailUrl,
+        cancelToken: token,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      await _queue.run(() async {
+        if (token.isCancelled ||
+            _downloads[id] != token ||
+            response.data == null)
+          return;
+        await dir.create(recursive: true);
+        await file.writeAsBytes(response.data!, flush: true);
+      });
+    } catch (_) {
+      // Thumbnails are optional. A missing preview falls back to the original URL.
+    } finally {
+      if (_downloads[id] == token) _downloads.remove(id);
+    }
   }
 
-  /// Clear all browsing history
-  static Future<void> clearHistory() async {
-    try {
-      final file = await _getHistoryFile();
-      if (file.existsSync()) {
-        await file.delete();
-      }
-    } catch (_) {}
+  static Future<void> _discard(String id) async {
+    _undo.remove(id)?.cancel();
+    _downloads.remove(id)?.cancel();
+    if (!_safe(id)) return;
+    final dir = await getHistoryImagesDir();
+    final file = File('${dir.path}/$id.jpg');
+    if (await file.exists()) await file.delete();
   }
+
+  static Future<void> deleteHistoryItem(String id) => _queue.run(() async {
+    final items = await _read();
+    items.removeWhere((item) => item.id == id);
+    await _write(items);
+    _undo.remove(id)?.cancel();
+    late Timer timer;
+    timer = Timer(_undoTime, () {
+      unawaited(
+        _queue.run(() async {
+          if (_undo[id] == timer) await _discard(id);
+        }),
+      );
+    });
+    _undo[id] = timer;
+  });
+
+  static Future<void> restore(HistoryItem item) => _queue.run(() async {
+    final timer = _undo.remove(item.id);
+    if (timer == null) return;
+    timer.cancel();
+    final items = await _read();
+    if (items.any((e) => e.id == item.id)) return;
+    items.add(item);
+    items.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    await _write(items);
+    if (items.indexOf(item) < 100) _preview(item);
+  });
+
+  static Future<void> deleteItems(Set<String> ids) => _queue.run(() async {
+    final items = await _read();
+    items.removeWhere((item) => ids.contains(item.id));
+    await _write(items);
+    for (final id in ids) {
+      await _discard(id);
+    }
+  });
+
+  static Future<void> clearHistory() => _queue.run(() async {
+    for (final timer in _undo.values) {
+      timer.cancel();
+    }
+    _undo.clear();
+    for (final token in _downloads.values) {
+      token.cancel();
+    }
+    _downloads.clear();
+    final file = await _getHistoryFile();
+    if (await file.exists()) await file.delete();
+    final dir = await getHistoryImagesDir();
+    if (await FileSystemEntity.type(dir.path, followLinks: false) ==
+        FileSystemEntityType.directory) {
+      await dir.delete(recursive: true);
+    }
+  });
 }

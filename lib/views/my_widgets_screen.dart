@@ -28,9 +28,23 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
   bool _isPremiumUnlocked = false;
   bool _hasShownInitialConfigure = false;
 
+  void _refreshGalleryAccess() {
+    final unlocked = KanbanService.instance.isCustomGalleryUnlocked;
+    if (mounted && _isPremiumUnlocked != unlocked) {
+      setState(() => _isPremiumUnlocked = unlocked);
+    }
+  }
+
+  @override
+  void dispose() {
+    KanbanService.instance.removeListener(_refreshGalleryAccess);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    KanbanService.instance.addListener(_refreshGalleryAccess);
     _loadData();
   }
 
@@ -332,7 +346,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
       if (success) {
         ToastHelper.show(context, '已消耗 10 颗星星，DIY 自定义画廊已解锁！', type: ToastType.success);
       } else {
-        ToastHelper.show(context, '解锁失败，请重试', type: ToastType.error);
+        ToastHelper.show(context, KanbanService.instance.warning ?? '解锁失败，请重试', type: ToastType.error);
       }
     }
   }

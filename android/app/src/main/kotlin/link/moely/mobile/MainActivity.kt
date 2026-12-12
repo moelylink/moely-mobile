@@ -405,6 +405,13 @@ class MainActivity : FlutterActivity() {
                     val collectedStars = call.argument<String>("collectedStars")
 
                     prefs.edit().apply {
+                        val owner = call.argument<String>("owner") ?: ""
+                        if (prefs.getString("flutter.pet_owner", null) != owner) {
+                            remove("flutter.pet_pending_touches")
+                            remove("flutter.pet_pending_feed")
+                            remove("flutter.pet_pending_feed_at")
+                        }
+                        putString("flutter.pet_owner", owner)
                         putString("flutter.pet_asset_path", assetPath)
                         putString("flutter.pet_emoji", emoji)
                         putString("flutter.pet_bubble_text", bubbleText)
@@ -431,6 +438,11 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "consumePendingPetWidgetActions" -> {
+                    val owner = prefs.getString("flutter.pet_owner", null)
+                    if (owner.isNullOrEmpty() || owner != call.argument<String>("owner")) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
                     val pendingTouches = prefs.getInt("flutter.pet_pending_touches", 0)
                     val pendingFeed = prefs.getBoolean("flutter.pet_pending_feed", false)
                     val pendingFeedAt = prefs.getLong("flutter.pet_pending_feed_at", 0L)
@@ -442,6 +454,7 @@ class MainActivity : FlutterActivity() {
                             .apply()
                     }
                     result.success(mapOf(
+                        "owner" to owner,
                         "pendingTouches" to pendingTouches,
                         "pendingFeed" to pendingFeed,
                         "pendingFeedAt" to pendingFeedAt

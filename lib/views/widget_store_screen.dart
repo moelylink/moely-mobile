@@ -40,9 +40,23 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
   bool _isLoadingPremium = true;
   Map<String, String>? _romInfo;
 
+  void _refreshGalleryAccess() {
+    final unlocked = KanbanService.instance.isCustomGalleryUnlocked;
+    if (mounted && _isPremiumUnlocked != unlocked) {
+      setState(() => _isPremiumUnlocked = unlocked);
+    }
+  }
+
+  @override
+  void dispose() {
+    KanbanService.instance.removeListener(_refreshGalleryAccess);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    KanbanService.instance.addListener(_refreshGalleryAccess);
     _checkPremiumStatus();
     _initRomInfoAndCheckPermission();
   }
@@ -76,7 +90,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
       } else {
         ToastHelper.show(
           context,
-          '萌哩小屋星星不足 ${KanbanService.customGalleryUnlockCost.toInt()} 颗，请先去小屋攒星星~',
+          KanbanService.instance.warning ?? '萌哩小屋星星不足 ${KanbanService.customGalleryUnlockCost.toInt()} 颗，请先去小屋攒星星~',
           type: ToastType.warning,
         );
       }

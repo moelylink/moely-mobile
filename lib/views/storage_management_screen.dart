@@ -2525,7 +2525,9 @@ class _DownloadManagementScreenState extends State<DownloadManagementScreen> {
                                       task.receivedBytes,
                                     )
                                   : '');
-                        final String statusLabel = isRunning
+                        final String statusLabel = task.status == 'pausing'
+                            ? (task.resuming ? '即将继续下载' : '正在暂停…')
+                            : isRunning
                             ? (sizeInfo.isNotEmpty
                                   ? '正在下载 · $sizeInfo'
                                   : '正在连接并下载中...')

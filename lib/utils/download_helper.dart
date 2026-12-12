@@ -9,6 +9,9 @@ import '../services/settings_service.dart';
 import '../services/user_agent_service.dart';
 import '../services/wallpaper_service.dart';
 import 'notification_helper.dart';
+import 'package:uuid/uuid.dart';
+import '../services/kanban_service.dart';
+import 'local_store.dart';
 
 class DownloadPausedException implements Exception {
   final String message;
@@ -29,6 +32,12 @@ class DownloadCancelledException implements Exception {
 class DownloadTask {
   final String url;
   final String filename;
+  final String rewardOwner;
+  final String rewardId;
+  bool pendingRegistration;
+  bool finishing = false;
+  bool resuming = false;
+  Future<void>? cancelling;
   String savePath;
   String tempPath;
   int receivedBytes;
@@ -47,6 +56,9 @@ class DownloadTask {
   DownloadTask({
     required this.url,
     required this.filename,
+    this.rewardOwner = '',
+    String? rewardId,
+    this.pendingRegistration = false,
     this.savePath = '',
     this.tempPath = '',
     this.receivedBytes = 0,
@@ -60,10 +72,14 @@ class DownloadTask {
     this.cancelReason,
     this.onStateChanged,
     DateTime? updatedAt,
-  }) : updatedAt = updatedAt ?? DateTime.now();
+  }) : rewardId = rewardId ?? const Uuid().v4(),
+       updatedAt = updatedAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
     'url': url,
+    'rewardOwner': rewardOwner,
+    'rewardId': rewardId,
+    'pendingRegistration': pendingRegistration,
     'filename': filename,
     'savePath': savePath,
     'tempPath': tempPath,
@@ -80,7 +96,9 @@ class DownloadTask {
   factory DownloadTask.fromJson(Map<String, dynamic> json) {
     final rawStatus = json['status']?.toString() ?? 'paused';
     // Running tasks from a previous app session are restored as paused.
-    final normalizedStatus = rawStatus == 'running' ? 'paused' : rawStatus;
+    final normalizedStatus = ['running', 'pausing'].contains(rawStatus)
+        ? 'paused'
+        : rawStatus;
     return DownloadTask(
       url: json['url']?.toString() ?? '',
       filename: json['filename']?.toString() ?? '',
@@ -90,6 +108,9 @@ class DownloadTask {
       totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
       progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
       status: normalizedStatus,
+      rewardId: json['rewardId'],
+      rewardOwner: json['rewardOwner'] ?? '',
+      pendingRegistration: json['pendingRegistration'] == true,
       etag: json['etag']?.toString(),
       lastModified: json['lastModified']?.toString(),
       errorMessage: json['errorMessage']?.toString(),
@@ -105,6 +126,7 @@ class DownloadHelper {
   static final List<DownloadTask> activeTasks = [];
   static final List<VoidCallback> _taskListeners = [];
   static Future<void>? _loadTasksFuture;
+  static final _registry = SerialQueue();
   static Future<void> _persistChain = Future.value();
 
   static void addTaskListener(VoidCallback listener) {
@@ -198,16 +220,29 @@ class DownloadHelper {
         }
 
         if (task.totalBytes > 0) {
-          task.progress = (task.receivedBytes / task.totalBytes).clamp(0.0, 1.0);
+          task.progress = (task.receivedBytes / task.totalBytes).clamp(
+            0.0,
+            1.0,
+          );
         } else {
           task.progress = 0.0;
         }
 
+        if (task.pendingRegistration && await File(task.savePath).exists()) {
+          try {
+            await _saveRecord(task);
+            changed = true;
+            continue;
+          } catch (_) {
+            task.status = 'failed';
+          }
+        }
         activeTasks.add(task);
         changed = true;
       }
 
       if (changed) {
+        await _savePersistedTasks();
         _notifyTaskListeners();
       }
     } catch (e) {
@@ -223,7 +258,7 @@ class DownloadHelper {
             .where((t) => t.status != 'completed' && t.status != 'cancelled')
             .map((t) => t.toJson())
             .toList();
-        await file.writeAsString(json.encode(data));
+        await replaceJson(file, data);
       } catch (e) {
         debugPrint('Failed to persist download tasks: $e');
       }
@@ -231,7 +266,10 @@ class DownloadHelper {
     return _persistChain;
   }
 
-  static Future<List<Map<String, dynamic>>> getRegisteredDownloads() async {
+  static Future<List<Map<String, dynamic>>> getRegisteredDownloads() =>
+      _registry.run(_readRecords);
+
+  static Future<List<Map<String, dynamic>>> _readRecords() async {
     try {
       final file = await _getRegistryFile();
       if (file.existsSync()) {
@@ -262,13 +300,14 @@ class DownloadHelper {
       }
     } catch (e) {
       debugPrint('Failed to read downloads registry: $e');
+      rethrow;
     }
     return [];
   }
 
-  static Future<void> registerDownload(String path) async {
+  static Future<void> registerDownload(String path) => _registry.run(() async {
     try {
-      final list = await getRegisteredDownloads();
+      final list = await _readRecords();
       final f = File(path);
       final fExists = f.existsSync();
       final size = fExists ? f.lengthSync() : 0;
@@ -287,25 +326,28 @@ class DownloadHelper {
       }
 
       final file = await _getRegistryFile();
-      await file.writeAsString(json.encode(list));
+      await replaceJson(file, list);
     } catch (e) {
       debugPrint('Failed to register download: $e');
+      rethrow;
     }
-  }
+  });
 
-  static Future<void> unregisterDownload(String path) async {
-    try {
-      final list = await getRegisteredDownloads();
-      final lengthBefore = list.length;
-      list.removeWhere((item) => item['path'] == path);
-      if (list.length != lengthBefore) {
-        final file = await _getRegistryFile();
-        await file.writeAsString(json.encode(list));
-      }
-    } catch (e) {
-      debugPrint('Failed to unregister download: $e');
-    }
-  }
+  static Future<void> unregisterDownload(String path) =>
+      _registry.run(() async {
+        try {
+          final list = await _readRecords();
+          final lengthBefore = list.length;
+          list.removeWhere((item) => item['path'] == path);
+          if (list.length != lengthBefore) {
+            final file = await _getRegistryFile();
+            await replaceJson(file, list);
+          }
+        } catch (e) {
+          debugPrint('Failed to unregister download: $e');
+          rethrow;
+        }
+      });
 
   /// Returns the current active download directory.
   static Future<Directory> getDownloadDirectory() async {
@@ -378,13 +420,14 @@ class DownloadHelper {
 
   /// Pause an active download task (preserves .part file for Range resume).
   static void pauseTask(DownloadTask task) {
-    if (task.status != 'running') return;
+    if (task.status != 'running' || task.finishing || task.pendingRegistration)
+      return;
     task.cancelReason = 'pause';
-    task.status = 'paused';
+    task.status = 'pausing';
     task.updatedAt = DateTime.now();
     task.cancelToken?.cancel('User paused download');
     _notifyTaskListeners(task);
-    _savePersistedTasks();
+    unawaited(_savePersistedTasks());
     NotificationHelper.showDownloadNotification(
       filename: task.filename,
       progress: task.progress,
@@ -392,173 +435,190 @@ class DownloadHelper {
     );
   }
 
-  /// Cancel and remove a download task, deleting any partial .part file.
-  static Future<void> cancelTask(DownloadTask task) async {
+  static Future<void> cancelTask(DownloadTask task) =>
+      task.cancelling ??= _cancelAndRemove(task);
+
+  static Future<void> _cancelAndRemove(DownloadTask task) async {
+    if (task.finishing) {
+      try {
+        await task.activeFuture;
+      } catch (_) {}
+      if (task.status == 'completed') return;
+    }
     task.cancelReason = 'cancel';
     task.status = 'cancelled';
-    task.updatedAt = DateTime.now();
-    if (task.cancelToken != null && !task.cancelToken!.isCancelled) {
-      task.cancelToken!.cancel('User cancelled download');
+    task.cancelToken?.cancel('User cancelled download');
+    try {
+      await task.activeFuture;
+    } catch (_) {}
+    if (task.tempPath.isNotEmpty) {
+      final part = File(task.tempPath);
+      try {
+        if (await part.exists()) await part.delete();
+      } on FileSystemException {
+        task.cancelling = null;
+        task.status = 'failed';
+        task.errorMessage = '清理分片失败，请重试';
+        _notifyTaskListeners(task);
+        rethrow;
+      }
     }
-
     activeTasks.remove(task);
     _notifyTaskListeners(task);
     await _savePersistedTasks();
     await NotificationHelper.cancelNotification(task.filename);
-
-    if (task.tempPath.isNotEmpty) {
-      try {
-        final tempFile = File(task.tempPath);
-        if (tempFile.existsSync()) {
-          await tempFile.delete();
-        }
-      } catch (e) {
-        debugPrint('Failed to delete partial file on cancel: $e');
-      }
-    }
   }
 
   static Future<void> cancelTaskByFilename(String filename) async {
     final task = getTaskByFilename(filename);
-    if (task != null) {
-      await cancelTask(task);
-    }
+    if (task != null) await cancelTask(task);
   }
 
-  /// Resume a paused or failed download task from where it left off.
   static void resumeTask(DownloadTask task, {required VoidCallback onDone}) {
-    if (task.status == 'running') return;
-    task.status = 'running';
-    task.errorMessage = null;
-    task.cancelReason = null;
-    task.cancelToken = CancelToken();
-    task.updatedAt = DateTime.now();
-    _notifyTaskListeners(task);
-    _savePersistedTasks();
-
-    downloadImage(
-          task.url,
-          task.filename,
-          cancelToken: task.cancelToken,
-          onProgress: (_, _) {},
-        )
-        .then((_) {
-          onDone();
-        })
-        .catchError((err) {
-          if (err is DownloadPausedException) {
-            return;
-          }
-          if (err is! DownloadCancelledException) {
-            debugPrint('Resume task failed: $err');
-          }
-          onDone();
-        });
+    if (task.resuming || task.status == 'running' || task.cancelling != null)
+      return;
+    task.resuming = true;
+    unawaited(_resume(task, onDone));
   }
 
-  /// Downloads an image with HTTP Range resumable support.
+  static Future<void> _resume(DownloadTask task, VoidCallback onDone) async {
+    try {
+      try {
+        await task.activeFuture;
+      } catch (_) {}
+      if (task.cancelling != null || !activeTasks.contains(task)) return;
+      task.resuming = false;
+      await downloadImage(
+        task.url,
+        task.filename,
+        onProgress: (_, _) {},
+        resumeOf: task,
+      );
+    } on DownloadPausedException {
+      return;
+    } on DownloadCancelledException {
+      return;
+    } catch (e) {
+      debugPrint('Resume task failed: $e');
+    } finally {
+      task.resuming = false;
+    }
+    onDone();
+  }
+
   static Future<String> downloadImage(
     String url,
     String filename, {
     required void Function(int received, int total) onProgress,
     CancelToken? cancelToken,
     void Function(DownloadTask task)? onTaskCreated,
-  }) async {
+    String rewardOwner = '',
+    DownloadTask? resumeOf,
+  }) {
+    final result = _start(
+      url,
+      filename,
+      onProgress,
+      cancelToken,
+      onTaskCreated,
+      rewardOwner,
+      resumeOf,
+    );
+    // Cancellation can be awaited before the caller observes the download.
+    result.ignore();
+    return result;
+  }
+
+  static Future<String> _start(
+    String url,
+    String filename,
+    void Function(int, int) onProgress,
+    CancelToken? cancelToken,
+    void Function(DownloadTask)? onTaskCreated,
+    String rewardOwner,
+    DownloadTask? resumeOf,
+  ) async {
     await loadPersistedTasks();
-
-    DownloadTask? existing = getTaskByFilename(filename);
-    if (existing != null &&
-        existing.status == 'running' &&
-        existing.activeFuture != null) {
-      onTaskCreated?.call(existing);
-      return existing.activeFuture!;
-    }
-
-    final DownloadTask task;
-    if (existing != null) {
-      task = existing;
-      if (task.url != url) {
-        // Different source URL for the same filename: reset partial state.
-        if (task.tempPath.isNotEmpty) {
-          final oldPart = File(task.tempPath);
-          if (oldPart.existsSync()) {
-            try {
-              oldPart.deleteSync();
-            } catch (_) {}
-          }
+    while (true) {
+      final existing = getTaskByFilename(filename);
+      if (resumeOf != null &&
+          (existing != resumeOf || resumeOf.cancelling != null))
+        throw DownloadCancelledException();
+      if (existing != null) {
+        if (existing.cancelling != null || existing.url != url) {
+          await cancelTask(existing);
+          continue;
         }
-        task.receivedBytes = 0;
-        task.totalBytes = 0;
-        task.progress = 0.0;
-        task.etag = null;
-        task.lastModified = null;
+        if (existing.activeFuture != null) {
+          if (existing.status == 'pausing' || existing.status == 'paused') {
+            try {
+              await existing.activeFuture;
+            } catch (_) {}
+            if (existing.cancelling != null) throw DownloadCancelledException();
+            continue;
+          }
+          onTaskCreated?.call(existing);
+          return existing.activeFuture!;
+        }
       }
-    } else {
-      task = DownloadTask(url: url, filename: filename, status: 'running');
-      activeTasks.add(task);
-    }
-
-    task.status = 'running';
-    task.errorMessage = null;
-    task.cancelReason = null;
-    task.updatedAt = DateTime.now();
-    task.cancelToken = cancelToken ?? CancelToken();
-    onTaskCreated?.call(task);
-
-    final future = _runTaskDownload(task, onProgress: onProgress);
-    task.activeFuture = future;
-    try {
-      return await future;
-    } finally {
-      if (identical(task.activeFuture, future)) {
-        task.activeFuture = null;
+      final task =
+          existing ??
+          DownloadTask(url: url, filename: filename, rewardOwner: rewardOwner);
+      if (existing == null) activeTasks.add(task);
+      task.status = 'running';
+      task.errorMessage = null;
+      task.cancelReason = null;
+      task.updatedAt = DateTime.now();
+      task.cancelToken = cancelToken ?? CancelToken();
+      final future = _runTaskDownload(task, onProgress: onProgress);
+      task.activeFuture = future;
+      onTaskCreated?.call(task);
+      try {
+        return await future;
+      } finally {
+        if (identical(task.activeFuture, future)) task.activeFuture = null;
       }
     }
   }
 
   static Future<String> _runTaskDownload(
     DownloadTask task, {
-    required void Function(int received, int total) onProgress,
+    required void Function(int, int) onProgress,
   }) async {
-    final paths = await _resolveWritablePaths(task);
-    task.savePath = paths.savePath;
-    task.tempPath = paths.tempPath;
-    await _savePersistedTasks();
-    _notifyTaskListeners(task);
-
-    NotificationHelper.showDownloadNotification(
-      filename: task.filename,
-      progress: task.progress,
-    );
-
     try {
+      if (task.pendingRegistration && await File(task.savePath).exists()) {
+        task.finishing = true;
+        return await _registerCompleted(task);
+      }
+      task.pendingRegistration = false;
+      final paths = await _resolveWritablePaths(task);
+      task.savePath = paths.savePath;
+      task.tempPath = paths.tempPath;
+      await _savePersistedTasks();
+      _notifyTaskListeners(task);
+      if (task.status == 'running') {
+        NotificationHelper.showDownloadNotification(
+          filename: task.filename,
+          progress: task.progress,
+        );
+      }
       return await _executeResumableStream(task, onProgress: onProgress);
     } catch (e) {
-      if (e is DownloadPausedException || e is DownloadCancelledException) {
-        rethrow;
-      }
-
-      if (e is DioException && CancelToken.isCancel(e)) {
-        if (task.cancelReason == 'cancel' || task.status == 'cancelled') {
-          await cancelTask(task);
-          throw DownloadCancelledException();
-        }
-        if (task.status != 'paused') {
-          task.status = 'paused';
-          task.updatedAt = DateTime.now();
-          _notifyTaskListeners(task);
-          await _savePersistedTasks();
-          NotificationHelper.showDownloadNotification(
-            filename: task.filename,
-            progress: task.progress,
-            isPaused: true,
-          );
-        }
+      if (task.cancelReason == 'cancel') throw DownloadCancelledException();
+      if (task.cancelReason == 'pause' ||
+          (e is DioException && CancelToken.isCancel(e))) {
+        task.status = 'paused';
+        final part = File(task.tempPath);
+        if (part.existsSync()) task.receivedBytes = part.lengthSync();
+        task.updatedAt = DateTime.now();
+        _notifyTaskListeners(task);
+        await _savePersistedTasks();
         throw DownloadPausedException();
       }
-
       task.status = 'failed';
-      task.errorMessage = _formatErrorMessage(e);
+      task.errorMessage = task.pendingRegistration
+          ? '文件已保存，点击重试登记'
+          : _formatErrorMessage(e);
       task.updatedAt = DateTime.now();
       _notifyTaskListeners(task);
       await _savePersistedTasks();
@@ -568,6 +628,8 @@ class DownloadHelper {
         isFailed: true,
       );
       rethrow;
+    } finally {
+      task.finishing = false;
     }
   }
 
@@ -582,10 +644,6 @@ class DownloadHelper {
     if (task.totalBytes > 0 && existingBytes > task.totalBytes) {
       await tempFile.delete();
       existingBytes = 0;
-    } else if (task.totalBytes > 0 &&
-        existingBytes == task.totalBytes &&
-        existingBytes > 0) {
-      return await _finalizeDownload(task, tempFile);
     }
 
     task.receivedBytes = existingBytes;
@@ -596,6 +654,8 @@ class DownloadHelper {
     final Map<String, dynamic> headers = {};
     if (existingBytes > 0) {
       headers['Range'] = 'bytes=$existingBytes-';
+      final validator = task.etag ?? task.lastModified;
+      if (validator != null) headers['If-Range'] = validator;
     }
 
     final response = await _dio.get<ResponseBody>(
@@ -621,7 +681,13 @@ class DownloadHelper {
     if (statusCode == 416) {
       await _drainAndIgnoreStream(response.data?.stream);
       final rangeTotal = _parseTotalFromContentRange(contentRange);
-      if (rangeTotal > 0 && existingBytes == rangeTotal) {
+      final matches = task.etag != null
+          ? task.etag == respEtag
+          : task.lastModified != null && task.lastModified == respLastModified;
+      if (matches &&
+          rangeTotal > 0 &&
+          existingBytes == rangeTotal &&
+          (task.totalBytes <= 0 || task.totalBytes == rangeTotal)) {
         return await _finalizeDownload(task, tempFile);
       }
       if (allowResetRetry) {
@@ -655,7 +721,22 @@ class DownloadHelper {
           respLastModified.isNotEmpty &&
           task.lastModified != respLastModified;
 
-      if ((etagMismatch || modifiedMismatch) && allowResetRetry) {
+      final range = RegExp(
+        r'^bytes (\d+)-(\d+)/(\d+|\*)$',
+      ).firstMatch(contentRange ?? '');
+      final start = int.tryParse(range?.group(1) ?? '') ?? -1;
+      final end = int.tryParse(range?.group(2) ?? '') ?? -1;
+      final total = _parseTotalFromContentRange(contentRange);
+      if (etagMismatch ||
+          modifiedMismatch ||
+          start != existingBytes ||
+          end < start ||
+          (total > 0 && end >= total) ||
+          (contentLength > 0 && contentLength != end - start + 1)) {
+        if (!allowResetRetry) {
+          await _drainAndIgnoreStream(response.data?.stream);
+          throw Exception('下载分片范围错误');
+        }
         await _drainAndIgnoreStream(response.data?.stream);
         if (tempFile.existsSync()) await tempFile.delete();
         task.receivedBytes = 0;
@@ -672,14 +753,12 @@ class DownloadHelper {
 
       appendMode = true;
       final parsedTotal = _parseTotalFromContentRange(contentRange);
-      if (parsedTotal > 0) {
-        task.totalBytes = parsedTotal;
-      } else if (contentLength > 0) {
-        task.totalBytes = existingBytes + contentLength;
-      }
+      task.totalBytes = parsedTotal > 0 ? parsedTotal : end + 1;
     } else if (statusCode == 200) {
       // Server ignored Range or starting fresh from 0.
       appendMode = false;
+      task.etag = null;
+      task.lastModified = null;
       existingBytes = 0;
       task.receivedBytes = 0;
       task.totalBytes = contentLength > 0 ? contentLength : 0;
@@ -736,6 +815,9 @@ class DownloadHelper {
       }
     }
 
+    sink.done.catchError((Object error, StackTrace stack) {
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    });
     task.cancelToken?.whenCancel.then((_) => handleCancel());
 
     subscription = stream.listen(
@@ -788,41 +870,19 @@ class DownloadHelper {
       } catch (_) {}
       try {
         await sink.flush();
-      } catch (_) {}
-      try {
+      } finally {
         await sink.close();
-      } catch (_) {}
-    }
-
-    if (task.cancelToken?.isCancelled ?? false) {
-      if (task.cancelReason == 'cancel' || task.status == 'cancelled') {
-        await cancelTask(task);
-        throw DownloadCancelledException();
       }
-      task.status = 'paused';
-      final activeTemp = File(task.tempPath);
-      if (activeTemp.existsSync()) {
-        task.receivedBytes = activeTemp.lengthSync();
-        if (task.totalBytes > 0) {
-          task.progress = (task.receivedBytes / task.totalBytes).clamp(0.0, 1.0);
-        }
-      }
-      task.updatedAt = DateTime.now();
-      _notifyTaskListeners(task);
-      await _savePersistedTasks();
-      NotificationHelper.showDownloadNotification(
-        filename: task.filename,
-        progress: task.progress,
-        isPaused: true,
-      );
-      throw DownloadPausedException();
     }
+    if (task.cancelToken?.isCancelled ?? false)
+      throw task.cancelToken!.cancelError!;
 
     final activeTemp = File(task.tempPath);
     final finalBytes = activeTemp.existsSync()
         ? activeTemp.lengthSync()
         : existingBytes;
-    if (task.totalBytes > 0 && finalBytes < task.totalBytes) {
+    if (finalBytes == 0 ||
+        (task.totalBytes > 0 && finalBytes != task.totalBytes)) {
       task.receivedBytes = finalBytes;
       task.progress = (finalBytes / task.totalBytes).clamp(0.0, 1.0);
       throw Exception('下载中断，已接收 $finalBytes / ${task.totalBytes} 字节');
@@ -835,10 +895,10 @@ class DownloadHelper {
     DownloadTask task,
     File tempFile,
   ) async {
+    if (task.cancelToken?.isCancelled ?? false)
+      throw task.cancelToken!.cancelError!;
+    task.finishing = true;
     final saveFile = File(task.savePath);
-    if (saveFile.existsSync()) {
-      await saveFile.delete();
-    }
     try {
       await tempFile.rename(task.savePath);
     } catch (_) {
@@ -848,6 +908,24 @@ class DownloadHelper {
       }
     }
 
+    task.pendingRegistration = true;
+    await _savePersistedTasks();
+    return _registerCompleted(task);
+  }
+
+  static Future<void> _saveRecord(DownloadTask task) async {
+    await registerDownload(task.savePath);
+    if (task.rewardOwner.isNotEmpty) {
+      await KanbanService.instance.wallpaperReward(
+        task.rewardOwner,
+        task.rewardId,
+      );
+    }
+  }
+
+  static Future<String> _registerCompleted(DownloadTask task) async {
+    await _saveRecord(task);
+    task.pendingRegistration = false;
     task.status = 'completed';
     task.progress = 1.0;
     task.errorMessage = null;
@@ -869,7 +947,6 @@ class DownloadHelper {
       } catch (_) {}
     }
 
-    await registerDownload(task.savePath);
     return task.savePath;
   }
 

@@ -33,6 +33,7 @@ import '../widgets/moely_error_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
+import 'package:uuid/uuid.dart';
 import 'storage_management_screen.dart';
 import '../services/kanban_service.dart';
 
@@ -1162,6 +1163,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       final savedPath = await DownloadHelper.downloadImage(
         downloadUrl,
         filename,
+        rewardOwner: AuthService.instance.userId,
         onProgress: (received, total) {
           receivedBytes = received;
           totalBytes = total;
@@ -1179,9 +1181,6 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         dialogOpen = false;
         Navigator.pop(context); // Close dialog
       }
-
-      // Reward feed for saving wallpaper
-      KanbanService.instance.earnFeed(50, '保存壁纸');
 
       final rootContext =
           UrlHandlerService.navigatorKey.currentContext ??
@@ -1556,7 +1555,21 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
     );
   }
 
+  bool _applyingWallpaper = false;
+
   Future<void> _applyWallpaper(int index, int type) async {
+    if (_applyingWallpaper) return;
+    _applyingWallpaper = true;
+    try {
+      await _applyWallpaperOnce(index, type);
+    } finally {
+      _applyingWallpaper = false;
+    }
+  }
+
+  Future<void> _applyWallpaperOnce(int index, int type) async {
+    final owner = AuthService.instance.userId;
+    final rewardId = const Uuid().v4();
     String downloadUrl = '';
     if (_details != null && _details!.downloadUrls.length > index) {
       downloadUrl = _details!.downloadUrls[index];
@@ -1633,9 +1646,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         dialogOpen = false;
         Navigator.pop(context); // Close dialog
       }
+      if (success) await KanbanService.instance.wallpaperReward(owner, rewardId);
       if (mounted && success) {
-        // Reward feed for setting wallpaper
-        KanbanService.instance.earnFeed(50, '设置壁纸');
         _showNotification('壁纸设置成功！', type: 'success');
       }
     } catch (e) {

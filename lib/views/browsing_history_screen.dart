@@ -59,18 +59,10 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
     }
   }
 
-  Future<void> _deleteItem(HistoryItem item, int index) async {
-    // 1. Remove from local file storage immediately
+  Future<void> _deleteItem(HistoryItem item) async {
+    setState(() => _historyItems.removeWhere((entry) => entry.id == item.id));
     await HistoryHelper.deleteHistoryItem(item.id);
-
-    // 2. Remove from local UI list
-    setState(() {
-      _historyItems.removeAt(index);
-    });
-
     if (!mounted) return;
-    
-    // 3. Show premium custom toast with undo countdown and Springy Slide animation!
     final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
     ToastHelper.showCustom(
       rootContext,
@@ -79,16 +71,8 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
         onUndo: () async {
           dismiss();
           
-          // Wait for the exit slide-down animation to complete smoothly (350ms)
-          await Future.delayed(const Duration(milliseconds: 350));
-          
-          // Restore in UI
-          setState(() {
-            _historyItems.insert(index, item);
-          });
-          
-          // Save the restored history
-          await HistoryHelper.saveHistory(_historyItems);
+          await HistoryHelper.restore(item);
+          if (mounted) await _loadHistory();
         },
       ),
     );
@@ -118,6 +102,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
               onPressed: () async {
                 Navigator.pop(context);
                 await HistoryHelper.clearHistory();
+                if (!mounted) return;
                 await _loadHistory();
                 if (mounted) {
                   final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
@@ -222,7 +207,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
                 _selectedIds.clear();
                 _isSelectionMode = false;
               });
-              await HistoryHelper.saveHistory(_historyItems);
+              await HistoryHelper.deleteItems(toDelete);
               if (mounted) {
                 final rootContext =
                     UrlHandlerService.navigatorKey.currentContext ?? context;
@@ -362,7 +347,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
           direction: _isSelectionMode
               ? DismissDirection.none
               : DismissDirection.endToStart,
-          onDismissed: (direction) => _deleteItem(item, index),
+          onDismissed: (direction) => _deleteItem(item),
           background: Container(
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 20),
@@ -437,7 +422,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
                         padding: const EdgeInsets.all(6),
                         constraints: const BoxConstraints(),
                         icon: Icon(Icons.close_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.4), size: 18),
-                        onPressed: () => _deleteItem(item, index),
+                        onPressed: () => _deleteItem(item),
                       ),
                   ],
                 ),
