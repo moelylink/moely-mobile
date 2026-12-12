@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pet_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/moely_widget_bg">
+
+    <!-- Actual Pet Content Layer -->
+    <RelativeLayout
+        android:id="@+id/pet_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:padding="8dp">
+
+        <!-- Dialogue Bubble -->
+        <RelativeLayout
+            android:id="@+id/pet_bubble_layout"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="4dp"
+            android:background="#A6000000"
+            android:padding="6dp">
+
+            <TextView
+                android:id="@+id/pet_bubble_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="主人，贴贴！"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </RelativeLayout>
+
+        <!-- Pet Character Area -->
+        <RelativeLayout
+            android:id="@+id/pet_character_area"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_alignParentBottom="true"
+            android:layout_below="@id/pet_bubble_layout"
+            android:layout_margin="8dp">
+
+            <!-- Native ProgressBar AnimationDrawable container -->
+            <FrameLayout
+                android:id="@+id/pet_anim_container"
+                android:layout_width="116dp"
+                android:layout_height="116dp"
+                android:layout_centerInParent="true"
+                android:visibility="visible" />
+
+            <!-- Static Bitmap fallback -->
+            <ImageView
+                android:id="@+id/pet_image"
+                android:layout_width="116dp"
+                android:layout_height="116dp"
+                android:layout_centerInParent="true"
+                android:adjustViewBounds="true"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <!-- TextView for fallback -->
+            <TextView
+                android:id="@+id/pet_emoji"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerInParent="true"
+                android:textSize="40sp"
+                android:visibility="gone" />
+        </RelativeLayout>
+
+    </RelativeLayout>
+
+</FrameLayout>

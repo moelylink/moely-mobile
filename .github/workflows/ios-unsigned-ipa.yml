@@ -1,0 +1,92 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: "Optional CFBundleShortVersionString (e.g. 1.0.0)"
+        required: false
+        default: ""
+      build_number:
+        description: "Optional CFBundleVersion (e.g. 1)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - "main"
+
+jobs:
+  check-trigger:
+    name: Check Commit Trigger
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Check commit message for va.b.c
+        id: check
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s' "$COMMIT_MSG" | grep -Eq '(^|[^[:alnum:]_])v[0-9]+\.[0-9]+\.[0-9]+([^[:alnum:]_]|$)'; then
+            echo "Matched version pattern va.b.c in commit message."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No va.b.c version pattern found in commit message. Skipping build."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-ios-ipa:
+    name: Build Unsigned IPA
+    needs: check-trigger
+    if: needs.check-trigger.outputs.should_run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.0"
+          channel: "stable"
+          cache: true
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Build iOS release (no codesign)
+        run: |
+          BUILD_ARGS="--release --no-codesign"
+          if [ -n "${{ github.event.inputs.build_name }}" ]; then
+            BUILD_ARGS="$BUILD_ARGS --build-name=${{ github.event.inputs.build_name }}"
+          fi
+          if [ -n "${{ github.event.inputs.build_number }}" ]; then
+            BUILD_ARGS="$BUILD_ARGS --build-number=${{ github.event.inputs.build_number }}"
+          fi
+          flutter build ios $BUILD_ARGS
+
+      - name: Package unsigned IPA
+        run: |
+          if [ ! -d "build/ios/iphoneos/Runner.app" ]; then
+            echo "Runner.app not found at build/ios/iphoneos/Runner.app"
+            exit 1
+          fi
+          rm -rf build/ipa build/moely-ios-unsigned.ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/Runner.app
+          cd build/ipa
+          zip -qry ../moely-ios-unsigned.ipa Payload
+          ls -lh ../moely-ios-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: moely-ios-unsigned-ipa
+          path: build/moely-ios-unsigned.ipa
+          retention-days: 30

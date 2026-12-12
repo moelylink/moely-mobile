@@ -59,3 +59,43 @@ captures/
 
 # Jetpack Compose
 compose.*
+
+# Flutter-specific build artifacts and logs
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pub_get_error.txt
+pub_get_out.txt
+*.dill
+*.stamp
+*.filecache
+
+# Backup files
+*.backup
+
+# Video production
+/video/
+video/
+
+# Test directories and assets
+assets/**/test/
+assets/pet/test/
+/test/*
+!/test/manor*_test.dart
+!/test/download_helper_test.dart
+!/test/history_helper_test.dart
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+venv/
+.venv/
+
+# Deep build outputs and temporary files
+**/build/
+**/.gradle/
+*.tmp
+*.temp

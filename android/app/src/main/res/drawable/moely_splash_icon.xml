@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="80dp"
+    android:height="80dp"
+    android:viewportWidth="80"
+    android:viewportHeight="80">
+    <!-- Android 12 scales the splash icon container aggressively. Keep the dot
+         padded so it matches the opening Lottie circle instead of filling the screen. -->
+    <path
+        android:fillColor="#FF00B4"
+        android:pathData="M40,31a9,9 0,1 0,0 18a9,9 0,1 0,0 -18z" />
+</vector>

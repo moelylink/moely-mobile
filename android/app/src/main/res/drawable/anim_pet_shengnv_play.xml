@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:oneshot="false">
+    <item android:drawable="@drawable/pet_f_shengnv_play_0" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_1" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_2" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_3" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_4" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_5" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_6" android:duration="169" />
+    <item android:drawable="@drawable/pet_f_shengnv_play_7" android:duration="169" />
+</animation-list>

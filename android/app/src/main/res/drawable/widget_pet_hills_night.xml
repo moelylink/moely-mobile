@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp"
+    android:height="120dp"
+    android:viewportWidth="300"
+    android:viewportHeight="120">
+    <!-- Far hill (night dim) -->
+    <path
+        android:fillColor="#FF243B4A"
+        android:pathData="M0,44 Q75,18 155,38 T300,32 L300,120 L0,120 Z" />
+    <!-- Mid hill (night dim) -->
+    <path
+        android:fillColor="#FF1B3A32"
+        android:pathData="M0,62 Q85,36 175,58 T300,48 L300,120 L0,120 Z" />
+    <!-- Near lawn (night dim) -->
+    <path
+        android:fillColor="#FF142E25"
+        android:pathData="M0,80 Q110,64 210,82 T300,76 L300,120 L0,120 Z" />
+</vector>
