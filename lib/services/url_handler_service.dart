@@ -77,7 +77,7 @@ class UrlHandlerService {
     }
   }
 
-  static void _launchExternalLink(BuildContext context, String url) {
+  static void launchExternalLink(BuildContext context, String url) {
     if (AppSettings.instance.browseInApp) {
       Navigator.push(
         context,
@@ -300,7 +300,7 @@ class UrlHandlerService {
                   ElevatedButton(
                     onPressed: () {
                       Navigator.pop(dialogContext);
-                      _launchExternalLink(navContext, normalizedUrl);
+                      launchExternalLink(navContext, normalizedUrl);
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: theme.colorScheme.primary,
@@ -314,7 +314,7 @@ class UrlHandlerService {
             },
           );
         } else {
-          _launchExternalLink(navContext, normalizedUrl);
+          launchExternalLink(navContext, normalizedUrl);
         }
         return true;
       }

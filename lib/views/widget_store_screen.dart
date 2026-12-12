@@ -974,7 +974,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
               ),
               child: Icon(icon, color: color, size: 24),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1207,7 +1207,7 @@ class _WidgetStoreScreenState extends State<WidgetStoreScreen> {
                                 ),
                                 child: Icon(icon, color: color, size: 28),
                               ),
-                              const SizedBox(width: 16),
+                              const SizedBox(width: 12),
 
                               // Widget Details
                               Expanded(

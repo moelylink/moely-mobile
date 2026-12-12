@@ -16,7 +16,6 @@ import '../services/image_details_parser.dart';
 import '../services/translation_service.dart';
 import '../utils/download_helper.dart';
 import '../utils/cache_helper.dart';
-import 'denoised_web_screen.dart';
 import '../widgets/auto_scrolling_text.dart';
 import '../services/wallpaper_service.dart';
 import '../services/settings_service.dart';
@@ -2366,13 +2365,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                             onPressed: () {
                               if (_details != null &&
                                   _details!.sourceUrl.isNotEmpty) {
-                                Navigator.push(
+                                UrlHandlerService.launchExternalLink(
                                   context,
-                                  MaterialPageRoute(
-                                    builder: (context) => DenoisedWebScreen(
-                                      url: _details!.sourceUrl,
-                                    ),
-                                  ),
+                                  _details!.sourceUrl,
                                 );
                               } else {
                                 ToastHelper.show(context, '暂无原帖链接');

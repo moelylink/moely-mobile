@@ -340,7 +340,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                     ),
                     child: Icon(Icons.store_mall_directory_rounded, color: theme.colorScheme.primary, size: 28),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -553,7 +553,7 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                       ),
                       child: Icon(widgetIcon, color: widgetColor, size: 26),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
