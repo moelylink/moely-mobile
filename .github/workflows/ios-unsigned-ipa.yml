@@ -11,38 +11,10 @@ on:
         description: "Optional CFBundleVersion (e.g. 1)"
         required: false
         default: ""
-  push:
-    branches:
-      - "main"
 
 jobs:
-  check-trigger:
-    name: Check Commit Trigger
-    runs-on: ubuntu-latest
-    outputs:
-      should_run: ${{ steps.check.outputs.should_run }}
-    steps:
-      - name: Check commit message for va.b.c
-        id: check
-        env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if printf '%s' "$COMMIT_MSG" | grep -Eq '(^|[^[:alnum:]_])v[0-9]+\.[0-9]+\.[0-9]+([^[:alnum:]_]|$)'; then
-            echo "Matched version pattern va.b.c in commit message."
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No va.b.c version pattern found in commit message. Skipping build."
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
-          fi
-
   build-ios-ipa:
     name: Build Unsigned IPA
-    needs: check-trigger
-    if: needs.check-trigger.outputs.should_run == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
 

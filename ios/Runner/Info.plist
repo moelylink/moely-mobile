@@ -88,5 +88,9 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>用于保存喜欢的二次元原图至本地相册以及导入自定义字体文件</string>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>用于将喜欢的二次元原图保存至本地相册</string>
 	</dict>
 </plist>

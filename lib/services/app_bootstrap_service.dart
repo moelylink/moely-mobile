@@ -86,7 +86,7 @@ class AppBootstrapService {
 
   /// Initialize Firebase Core, Analytics, and Crashlytics on supported platforms.
   static Future<void> _initFirebase() async {
-    if (kIsWeb || !Platform.isAndroid) return;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,

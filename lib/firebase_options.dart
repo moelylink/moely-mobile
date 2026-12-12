@@ -17,6 +17,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
+        return ios;
       case TargetPlatform.macOS:
       case TargetPlatform.windows:
       case TargetPlatform.linux:
@@ -36,5 +37,14 @@ class DefaultFirebaseOptions {
     messagingSenderId: '786811566353',
     projectId: 'moely-link',
     storageBucket: 'moely-link.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyBGPVKktby6YHk7d8zoPzEV-vy58BW59y0',
+    appId: '1:786811566353:ios:4ef79d0c0da772e9d1f4b0',
+    messagingSenderId: '786811566353',
+    projectId: 'moely-link',
+    storageBucket: 'moely-link.firebasestorage.app',
+    iosBundleId: 'link.moely.mobile',
   );
 }
