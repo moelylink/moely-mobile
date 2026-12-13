@@ -811,6 +811,16 @@ class _SettingsTabState extends State<SettingsTab>
                     const Divider(height: 1),
                     _buildSwitchTile(
                       theme: theme,
+                      icon: Icons.swipe_rounded,
+                      title: '详情页手势导航',
+                      subtitle: '双击图片快速收藏，左右滑动返回或查看画师主页',
+                      value: AppSettings.instance.enableDetailGestures,
+                      onChanged: (val) =>
+                          AppSettings.instance.setEnableDetailGestures(val),
+                    ),
+                    const Divider(height: 1),
+                    _buildSwitchTile(
+                      theme: theme,
                       icon: Icons.security_rounded,
                       title: '外部链接确认弹窗',
                       subtitle: '关闭后将不再展示安全提示弹窗',

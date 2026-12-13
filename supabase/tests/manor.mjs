@@ -21,8 +21,9 @@ try {
     create function auth.uid() returns uuid language sql as 'select current_setting(''request.user_id'')::uuid';
     grant usage on schema auth to authenticated;`);
   await migrate('001_create_user_manor.sql');
-  await db.exec(`insert into user_manor(user_id,level,feed_stock,collected_stars) values ('${a}',9,100,50)`);
+  await db.exec(`insert into user_manor(user_id,level,feed_stock,collected_stars) values ('${a}',9,100,50.09)`);
   await migrate('002_manor_actions.sql');
+  await migrate('003_manor_rewards.sql');
   await login(a);
   const s = await claim();
   assert.equal(s.level,9);
@@ -30,6 +31,7 @@ try {
   const id = randomUUID();
   const [x,y] = await Promise.all([run('feed',s.updated_at,{},id),run('feed',s.updated_at)]);
   assert.equal(x.status,'ok');
+  assert.equal(x.state.collected_stars,50);
   assert.equal(y.status,'conflict');
   assert.equal((await run('feed',x.state.updated_at)).status,'insufficient');
   assert.equal((await run('resolve',null,{},id)).status,'ok');
@@ -57,5 +59,25 @@ try {
   assert.equal(p.level,1);
   assert.equal(p.unlocked_skins.length,1);
   assert.equal((await run('wallpaper',null,{},key)).state.feed_stock,250);
+  const stepId=randomUUID();
+  const one = await run('study',null,{steps:1},stepId);
+  assert.equal(one.state.collected_stars,0);
+  assert.equal(one.carry_step,1);
+  assert.equal((await run('study',null,{steps:1},stepId)).state.feed_stock,245);
+  const two = await run('study',null,{steps:1});
+  assert.equal(two.state.collected_stars,0.1);
+  const batch = await run('study',null,{steps:2});
+  assert.equal(batch.state.collected_stars-two.state.collected_stars,0.1);
+  const [second,third,fourth] = await Promise.all([run('wallpaper'),run('wallpaper'),run('wallpaper')]);
+  assert.equal(second.reward_count,2);
+  assert.equal(third.reward_count,3);
+  assert.equal(fourth.status,'daily_limit');
+  assert.equal(fourth.state.feed_stock,330);
+  assert.equal((await run('wallpaper',null,{},key)).state.feed_stock,330);
+  await db.exec("reset role; update public.manor_operations set created_at=created_at-interval '1 day' where kind='wallpaper'");
+  await login(b);
+  const tomorrow = await run('wallpaper');
+  assert.equal(tomorrow.reward_count,1);
+  assert.equal(tomorrow.state.feed_stock,380);
   console.log('Manor PostgreSQL integration checks passed');
 } finally { await db.close(); }

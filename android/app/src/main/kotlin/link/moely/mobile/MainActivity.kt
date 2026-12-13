@@ -340,7 +340,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "setPremiumUnlocked" -> {
                     val value = call.argument<Boolean>("value") ?: false
-                    prefs.edit().putBoolean("flutter.is_premium_unlocked", value).apply()
+                    prefs.edit()
+                        .putString(GalleryWidgetProvider.OWNER_KEY, call.argument<String>("owner") ?: "")
+                        .putBoolean("flutter.is_premium_unlocked", value)
+                        .apply()
                     
                     // Trigger widgets update to reflect premium status immediately
                     val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
@@ -466,11 +469,17 @@ class MainActivity : FlutterActivity() {
                     val title = call.argument<String>("title") ?: ""
                     val scale = call.argument<Int>("scale") ?: 6
                     
+                    val owner = prefs.getString(GalleryWidgetProvider.OWNER_KEY, "") ?: ""
+                    if (owner.isEmpty() || owner != call.argument<String>("owner")) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    val imagesKey = GalleryWidgetProvider.imagesKey(widgetId, owner)
                     val imagesString = org.json.JSONArray(images).toString()
                     
                     if (widgetId != -1) {
                         prefs.edit()
-                            .putString("flutter.gallery_images_$widgetId", imagesString)
+                            .putString(imagesKey, imagesString)
                             .putString("flutter.gallery_title_$widgetId", title)
                             .putString("flutter.widget_custom_name_$widgetId", title)
                             .putInt("flutter.gallery_scale_$widgetId", scale)
@@ -478,7 +487,7 @@ class MainActivity : FlutterActivity() {
                             .apply()
                     } else {
                         prefs.edit()
-                            .putString("flutter.gallery_images", imagesString)
+                            .putString(imagesKey, imagesString)
                             .putString("flutter.gallery_title", title)
                             .putInt("flutter.gallery_scale", scale)
                             .putInt("flutter.gallery_current_index", 0)
@@ -509,12 +518,8 @@ class MainActivity : FlutterActivity() {
                 "getGalleryImages" -> {
                     val widgetId = call.argument<Int>("widgetId") ?: -1
                     
-                    val imagesString = if (widgetId != -1 && prefs.contains("flutter.gallery_images_$widgetId")) {
-                        prefs.getString("flutter.gallery_images_$widgetId", "") ?: ""
-                    } else {
-                        prefs.getString("flutter.gallery_images", "") ?: ""
-                    }
-                    
+                    val imagesList = GalleryWidgetProvider.readImages(prefs, widgetId)
+
                     val title = if (widgetId != -1) {
                         prefs.getString("flutter.widget_custom_name_$widgetId", "")?.takeIf { it.isNotEmpty() }
                             ?: prefs.getString("flutter.gallery_title_$widgetId", "")?.takeIf { it.isNotEmpty() }
@@ -530,7 +535,6 @@ class MainActivity : FlutterActivity() {
                         prefs.getInt("flutter.gallery_scale", 6)
                     }
                     
-                    val imagesList = GalleryWidgetProvider.parseImageList(imagesString)
                     
                     val configMap = mapOf(
                         "images" to imagesList,

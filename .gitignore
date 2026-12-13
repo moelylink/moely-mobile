@@ -85,6 +85,9 @@ assets/pet/test/
 !/test/manor*_test.dart
 !/test/download_helper_test.dart
 !/test/history_helper_test.dart
+!/test/interactive_swipe_route_test.dart
+!/test/favorites_cache_test.dart
+!/test/detail_requests_test.dart
 
 # Python artifacts
 __pycache__/

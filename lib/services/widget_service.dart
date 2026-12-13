@@ -42,11 +42,12 @@ class WidgetService {
   }
 
   /// Set the premium unlock status
-  static Future<bool> setPremiumUnlocked(bool value) async {
+  static Future<bool> setPremiumUnlocked(bool value, String owner) async {
     if (!isPlatformAndroid) return false;
     try {
       final bool? result = await _channel.invokeMethod<bool>('setPremiumUnlocked', {
         'value': value,
+        'owner': owner,
       });
       return result ?? false;
     } on PlatformException catch (e) {
@@ -72,6 +73,7 @@ class WidgetService {
   /// Save configuration for custom gallery widget (optionally for a specific instance)
   static Future<bool> setGalleryImages(
     List<String> images, {
+    required String owner,
     int? widgetId,
     String title = "自定义画廊",
     int scale = 6,
@@ -80,6 +82,7 @@ class WidgetService {
     try {
       final bool? result = await _channel.invokeMethod<bool>('setGalleryImages', {
         'images': images,
+        'owner': owner,
         'widgetId': widgetId,
         'title': title,
         'scale': scale,

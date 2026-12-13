@@ -1,15 +1,14 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/toast_helper.dart';
 import '../utils/cache_helper.dart';
+import '../utils/favorites_cache.dart';
 import '../services/widget_service.dart';
 import '../services/user_agent_service.dart';
 import 'widget_store_screen.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import '../widgets/moely_refresh_indicator.dart';
 
@@ -618,7 +617,9 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
 
 
   void _showGalleryConfigOptions(BuildContext context, ThemeData theme, bool isDark, {int? widgetId}) async {
+    final galleryOwner = AuthService.instance.userId;
     final config = await WidgetService.getGalleryConfig(widgetId: widgetId);
+    if (!context.mounted || galleryOwner != AuthService.instance.userId) return;
     List<String> currentImages = List<String>.from(config['images'] ?? []);
     final rawTitle = (config['title']?.toString() ?? '').trim();
     String currentTitle = rawTitle.isNotEmpty ? rawTitle : '自定义画廊';
@@ -835,8 +836,10 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
                             final finalTitle = titleController.text.trim().isNotEmpty
                                 ? titleController.text.trim()
                                 : '自定义画廊';
+                            if (galleryOwner != AuthService.instance.userId) return;
                             final success = await WidgetService.setGalleryImages(
                               currentImages,
+                              owner: galleryOwner,
                               widgetId: widgetId,
                               title: finalTitle,
                               scale: currentScale,
@@ -1328,73 +1331,30 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
   }
 
   Future<List<String>> _pickFromFavorites(BuildContext context, ThemeData theme, bool isDark) async {
-    List<dynamic> bookmarks = [];
-    String imagesDirPath = '';
-    
-    final favDir = await CacheHelper.getFavoritesCacheDir();
-    imagesDirPath = '${favDir.path}/images';
-    final jsonFile = File('${favDir.path}/favorites.json');
-    
-    if (AuthService.instance.isLoggedIn) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(
-          child: Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('正在同步收藏夹...'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      
-      try {
-        final supabase = Supabase.instance.client;
-        final userId = supabase.auth.currentUser?.id;
-        if (userId != null) {
-          final response = await supabase
-              .from('bookmarks')
-              .select('id, url, image, created_at')
-              .eq('user_id', userId)
-              .order('created_at', ascending: false);
-          
-          final List<dynamic> cloudBookmarks = response as List;
-          await jsonFile.writeAsString(json.encode(cloudBookmarks));
-          bookmarks = cloudBookmarks;
-        }
-      } catch (e) {
-        print('Error syncing favorites from cloud: $e');
-        // Fallback to local cache if sync fails
-        try {
-          if (jsonFile.existsSync()) {
-            final content = await jsonFile.readAsString();
-            bookmarks = json.decode(content) as List<dynamic>;
-          }
-        } catch (_) {}
-      } finally {
-        if (context.mounted) {
-          Navigator.pop(context);
-        }
-      }
-    } else {
-      try {
-        if (jsonFile.existsSync()) {
-          final content = await jsonFile.readAsString();
-          bookmarks = json.decode(content) as List<dynamic>;
-        }
-      } catch (e) {
-        print('Error reading favorites: $e');
-      }
+    final owner = AuthService.instance.userId;
+    if (owner.isEmpty) {
+      ToastHelper.show(context, '请登录后选择收藏', type: ToastType.warning);
+      return [];
     }
-
+    final cache = await FavoritesCache.open(owner);
+    final imagesDirPath = cache.images.path;
+    if (!context.mounted || owner != AuthService.instance.userId) return [];
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final loading = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    navigator.push(loading);
+    List<dynamic> bookmarks;
+    try {
+      bookmarks = await cache.fetch();
+    } catch (_) {
+      bookmarks = await cache.read() ?? [];
+    } finally {
+      if (navigator.mounted && loading.isActive) navigator.removeRoute(loading);
+    }
+    if (!context.mounted || owner != AuthService.instance.userId) return [];
     if (bookmarks.isEmpty) {
       if (context.mounted) {
         ToastHelper.show(context, '您的收藏夹是空的，请先收藏美图！', type: ToastType.warning);
@@ -1508,6 +1468,6 @@ class _MyWidgetsScreenState extends State<MyWidgetsScreen> {
       },
     );
 
-    return result ?? [];
+    return owner == AuthService.instance.userId ? (result ?? []) : [];
   }
 }

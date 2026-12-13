@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -9,10 +8,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../services/auth_service.dart';
 import '../services/user_agent_service.dart';
 import '../utils/cache_helper.dart';
+import '../utils/favorites_cache.dart';
 import 'image_detail_screen.dart';
+import '../utils/interactive_swipe_route.dart';
 import '../models/image_item.dart';
 import '../utils/toast_helper.dart';
-import '../services/url_handler_service.dart';
 import '../services/settings_service.dart';
 import '../widgets/smooth_aspect_ratio_image.dart';
 import '../widgets/floating_pagination_pill.dart';
@@ -48,11 +48,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   @override
   void initState() {
     super.initState();
+    AuthService.instance.addListener(_onAccountChanged);
     _loadLocalAndSync();
   }
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_onAccountChanged);
     _scrollTimer?.cancel();
     _isPaginationVisible.dispose();
     super.dispose();
@@ -74,147 +76,77 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     });
   }
 
-  Future<File> _getFavoritesJsonFile() async {
-    final favDir = await CacheHelper.getFavoritesCacheDir();
-    return File('${favDir.path}/favorites.json');
+  String _owner = '';
+  int _revision = 0;
+  bool _current(int revision) =>
+      mounted && revision == _revision && _owner == AuthService.instance.userId;
+
+  void _onAccountChanged() {
+    if (_owner != AuthService.instance.userId) _loadLocalAndSync();
   }
 
-  Future<Directory> _getFavoritesImagesDir() async {
-    final favDir = await CacheHelper.getFavoritesCacheDir();
-    final imgDir = Directory('${favDir.path}/images');
-    if (!imgDir.existsSync()) {
-      imgDir.createSync(recursive: true);
-    }
-    return imgDir;
-  }
-
-  /// Load from local JSON cache first, then trigger background sync with Supabase
   Future<void> _loadLocalAndSync() async {
-    if (!_isLoading && mounted) {
-      setState(() => _isLoading = true);
-    }
-
-    try {
-      final imgDir = await _getFavoritesImagesDir();
-      _favoritesImagesDirPath = imgDir.path;
-    } catch (_) {}
-
-    // 1. Load locally cached bookmarks first
-    try {
-      final jsonFile = await _getFavoritesJsonFile();
-      if (jsonFile.existsSync()) {
-        final content = await jsonFile.readAsString();
-        final list = json.decode(content) as List;
-        if (mounted) {
-          setState(() {
-            _bookmarks = list;
-            _isLoading = false;
-          });
-        }
+    if (!mounted) return;
+    final revision = ++_revision;
+    final owner = AuthService.instance.userId;
+    setState(() {
+      if (_owner != owner) {
+        _owner = owner;
+        _bookmarks = [];
+        _favoritesImagesDirPath = null;
+        _currentPage = 1;
       }
-    } catch (_) {}
-
-    // 2. If logged in, trigger cloud sync
-    if (AuthService.instance.isLoggedIn) {
-      _syncWithCloud();
-    } else if (mounted) {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _syncWithCloud() async {
-    if (_isSyncing) return;
-    final client = _supabase;
-    if (client == null) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-      return;
-    }
-    if (mounted) {
+      _isLoading = owner.isNotEmpty && _bookmarks.isEmpty;
+      _isSyncing = false;
+    });
+    if (owner.isEmpty) return;
+    try {
+      final cache = await FavoritesCache.open(owner);
+      final local = await cache.read();
+      if (!_current(revision)) return;
       setState(() {
+        _favoritesImagesDirPath = cache.images.path;
+        if (local != null) {
+          _bookmarks = local;
+          _isLoading = false;
+        }
         _isSyncing = true;
         _syncProgressText = '正在从云端拉取收藏...';
       });
-    }
 
-    try {
-      final userId = client.auth.currentUser?.id;
-      if (userId == null) return;
+      final rows = await cache.fetch();
+      if (!_current(revision)) return;
+      setState(() {
+        _bookmarks = rows;
+        _isLoading = false;
+        _syncProgressText = '元数据同步完成，正在缓存图片...';
+      });
 
-      // 1. Pull from Supabase
-      final response = await client
-          .from('bookmarks')
-          .select('id, url, image, created_at')
-          .eq('user_id', userId)
-          .order('created_at', ascending: false);
-
-      final List<dynamic> cloudBookmarks = response as List;
-
-      // 2. Write to local metadata json
-      final jsonFile = await _getFavoritesJsonFile();
-      await jsonFile.writeAsString(json.encode(cloudBookmarks));
-
-      if (mounted) {
-        setState(() {
-          _bookmarks = cloudBookmarks;
-          _isLoading = false;
-          _syncProgressText = '元数据同步完成，正在缓存图片...';
-        });
-      }
-
-      // 3. Background download bookmark images for true offline capability
-      final imagesDir = await _getFavoritesImagesDir();
-      _favoritesImagesDirPath = imagesDir.path;
       final dio = UserAgentService.createDio();
-
-      int cachedCount = 0;
-      bool hasNewOfflineImages = false;
-      for (final item in cloudBookmarks) {
-        final id = item['id'].toString();
-        final imageUrl = item['image'].toString();
-        final localFile = File('${imagesDir.path}/$id.jpg');
-
-        if (!localFile.existsSync() || localFile.lengthSync() == 0) {
-          try {
-            if (mounted) {
-              setState(() {
-                _syncProgressText = '正在缓存第 ${cachedCount + 1}/${cloudBookmarks.length} 张图片';
-              });
-            }
-            await dio.download(
-              imageUrl,
-              localFile.path,
-              options: Options(headers: {'User-Agent': UserAgentService.userAgent}),
-            );
-            if (localFile.existsSync() && localFile.lengthSync() > 0) {
-              hasNewOfflineImages = true;
-            } else if (localFile.existsSync()) {
-              localFile.deleteSync();
-            }
-          } catch (e) {
-            debugPrint('Failed to download collection image $id: $e');
-            // If failed, delete incomplete file
-            if (localFile.existsSync()) {
-              localFile.deleteSync();
-            }
+      for (int i = 0; i < rows.length && _current(revision); i++) {
+        final row = rows[i];
+        final file = cache.image(row['id'].toString());
+        if (file.existsSync() && file.lengthSync() > 0) continue;
+        setState(() => _syncProgressText = '正在缓存第 ${i + 1}/${rows.length} 张图片');
+        final temp = File('${file.path}.part.$revision');
+        try {
+          await dio.download(row['image'].toString(), temp.path,
+              options: Options(headers: {'User-Agent': UserAgentService.userAgent}));
+          if (_current(revision) && temp.lengthSync() > 0) {
+            await temp.rename(file.path);
           }
+        } catch (e) {
+          debugPrint('Favorite preview unavailable: $e');
+        } finally {
+          if (temp.existsSync()) temp.deleteSync();
         }
-        cachedCount++;
       }
-
-      if (hasNewOfflineImages && mounted) {
-        setState(() {});
-      }
-
     } catch (e) {
-      debugPrint('Cloud sync failed: $e');
-      if (mounted && _bookmarks.isEmpty) {
-        final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-        ToastHelper.show(rootContext, '同步云端收藏失败: $e', type: ToastType.error);
+      if (_current(revision) && _bookmarks.isEmpty) {
+        ToastHelper.show(context, '同步云端收藏失败: $e', type: ToastType.error);
       }
     } finally {
-      if (mounted) {
+      if (_current(revision)) {
         setState(() {
           _isSyncing = false;
           _isLoading = false;
@@ -224,51 +156,31 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   }
 
   Future<void> _deleteBookmark(String id) async {
+    final owner = _owner;
+    final client = _supabase;
+    if (owner.isEmpty || client == null || client.auth.currentUser?.id != owner) return;
+    final revision = ++_revision;
     setState(() {
       _syncProgressText = '正在删除云端数据...';
       _isSyncing = true;
     });
-
     try {
-      // 1. Delete from Supabase
-      final client = _supabase;
-      if (AuthService.instance.isLoggedIn && client != null) {
-        await client.from('bookmarks').delete().eq('id', id);
+      await client.from('bookmarks').delete().eq('user_id', owner).eq('id', id);
+      try {
+        final cache = await FavoritesCache.open(owner);
+        await cache.remove(id: id);
+      } catch (e) {
+        debugPrint('Favorite cache deletion failed: $e');
       }
-
-      // 2. Remove from local list
-      if (mounted) {
-        setState(() {
-          _bookmarks.removeWhere((item) => item['id'].toString() == id);
-        });
-      }
-
-      // 3. Update local json
-      final jsonFile = await _getFavoritesJsonFile();
-      await jsonFile.writeAsString(json.encode(_bookmarks));
-
-      // 4. Delete local downloaded image
-      final imagesDir = await _getFavoritesImagesDir();
-      final localFile = File('${imagesDir.path}/$id.jpg');
-      if (localFile.existsSync()) {
-        localFile.deleteSync();
-      }
-
-      if (mounted) {
-        final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-        ToastHelper.show(rootContext, '已从收藏夹移出', type: ToastType.success);
-      }
+      if (!_current(revision)) return;
+      setState(() {
+        _bookmarks = _bookmarks.where((row) => row['id'].toString() != id).toList();
+      });
+      ToastHelper.show(context, '已从收藏夹移出', type: ToastType.success);
     } catch (e) {
-      if (mounted) {
-        final rootContext = UrlHandlerService.navigatorKey.currentContext ?? context;
-        ToastHelper.show(rootContext, '移出失败: $e', type: ToastType.error);
-      }
+      if (_current(revision)) ToastHelper.show(context, '移出失败: $e', type: ToastType.error);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isSyncing = false;
-        });
-      }
+      if (_current(revision)) setState(() => _isSyncing = false);
     }
   }
 
@@ -304,7 +216,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
     Navigator.push(
       context,
-      MaterialPageRoute(
+      InteractiveSwipePageRoute(
         builder: (context) => ImageDetailScreen(image: imageItem),
       ),
     ).then((_) => _loadLocalAndSync()); // Refresh on back
@@ -331,7 +243,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               icon: _isSyncing 
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.sync_rounded),
-              onPressed: _loadLocalAndSync,
+              onPressed: _isSyncing ? null : _loadLocalAndSync,
             ),
         ],
       ),
@@ -619,6 +531,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                     clipBehavior: Clip.antiAlias,
                                     child: InkWell(
                                       onTap: () {
+                                        final revision = _revision;
                                         showDialog(
                                           context: context,
                                           builder: (context) => AlertDialog(
@@ -639,7 +552,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                                 style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
                                                 onPressed: () {
                                                   Navigator.pop(context);
-                                                  _deleteBookmark(id);
+                                                  if (_current(revision)) _deleteBookmark(id);
                                                 },
                                                 child: const Text('确认移出'),
                                               ),

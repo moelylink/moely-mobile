@@ -1890,7 +1890,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                   const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
                   const SizedBox(width: 3),
                   Text(
-                    '星星: ${service.collectedStars.toStringAsFixed(1)} ⭐',
+                    '星星: ${service.starBalanceText} ⭐',
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isDark ? Colors.amber.shade200 : Colors.amber.shade900),
                   ),
                 ],
@@ -2322,7 +2322,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                               children: [
                                 const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
                                 const SizedBox(width: 4),
-                                Text('星星: ${service.collectedStars.toStringAsFixed(1)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                Text('星星: ${service.starBalanceText}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               ],
                             )
                           ],
@@ -2633,7 +2633,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                                 const SizedBox(width: 12),
                                 const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
                                 const SizedBox(width: 4),
-                                Text(service.collectedStars.toStringAsFixed(1), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                Text(service.starBalanceText, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               ],
                             ),
                             InkWell(
@@ -3147,7 +3147,7 @@ class _KanbanScreenState extends State<KanbanScreen> with SingleTickerProviderSt
                         const Icon(Icons.star_rounded, color: Colors.amber, size: 15),
                         const SizedBox(width: 4),
                         Text(
-                          service.collectedStars.toStringAsFixed(1),
+                          service.starBalanceText,
                           strutStyle: const StrutStyle(
                             fontSize: 13,
                             height: 1.15,
@@ -3764,7 +3764,7 @@ class _LuckyWheelDialogContentState extends State<_LuckyWheelDialogContent>
                         const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
                         const SizedBox(width: 4),
                         Text(
-                          '星星: ${service.collectedStars.toStringAsFixed(1)}',
+                          '星星: ${service.starBalanceText}',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ],

@@ -115,9 +115,29 @@ class ManorStore {
     await _file('commit').delete();
   }
 
-  Future<void> addReward(ManorAction reward) async {
+  // A background download can finish after its owner has signed out.
+  Future<void> addReward(
+    ManorAction reward, {
+    required String day,
+    required int limit,
+  }) async {
     final actions = await pending();
     if (actions.any((a) => a.id == reward.id)) return;
-    await replaceJson(_file('pending_actions'), [...actions, reward]);
+    final activity = await read('activity') as ManorData? ?? {};
+    if (activity['day'] != day) {
+      activity.addAll({
+        'day': day,
+        'touches': 0,
+        'touchExp': 0,
+        'wallpaperRewards': 0,
+      });
+    }
+    final count = activity['wallpaperRewards'] as int? ?? 0;
+    if (count >= limit) return;
+    activity['wallpaperRewards'] = count + 1;
+    await save(activity, [
+      ...actions,
+      reward,
+    ], await read('cache') as ManorData?);
   }
 }

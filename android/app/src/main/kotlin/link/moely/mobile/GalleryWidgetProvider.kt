@@ -35,6 +35,25 @@ class GalleryWidgetProvider : AppWidgetProvider() {
 
         private val requestSequences = ConcurrentHashMap<Int, AtomicInteger>()
 
+        const val OWNER_KEY = "flutter.gallery_owner"
+
+        fun imagesKey(widgetId: Int, owner: String) = "flutter.gallery_images_${widgetId}_owner_$owner"
+
+        fun readImages(prefs: android.content.SharedPreferences, widgetId: Int): List<String> {
+            val owner = prefs.getString(OWNER_KEY, "") ?: ""
+            val key = imagesKey(widgetId, owner)
+            val fallback = imagesKey(-1, owner)
+            val data = prefs.getString(key, null) ?: prefs.getString(fallback, null)
+            if (data != null) return parseImageList(data)
+
+            // Legacy favorites have no owner. Retain only device gallery imports.
+            val legacy = prefs.getString("flutter.gallery_images_$widgetId", null)
+                ?: prefs.getString("flutter.gallery_images", "") ?: ""
+            return parseImageList(legacy).filter {
+                it.startsWith("/") && File(it).parentFile?.name == "gallery_images"
+            }
+        }
+
         fun getPersistentCacheDir(context: Context): File {
             val dir = File(context.filesDir, CACHE_DIR_NAME)
             if (!dir.exists()) {
@@ -193,7 +212,9 @@ class GalleryWidgetProvider : AppWidgetProvider() {
             editor.remove("flutter.gallery_scale_$appWidgetId")
             editor.remove("flutter.gallery_current_index_$appWidgetId")
             editor.remove("flutter.widget_custom_name_$appWidgetId")
-            requestSequences.remove(appWidgetId)
+            prefs.all.keys.filter { it.startsWith("flutter.gallery_images_${appWidgetId}_owner_") }
+                .forEach { editor.remove(it) }
+            requestSequences.remove(appWidgetId)?.incrementAndGet()
         }
         editor.apply()
     }
@@ -236,6 +257,11 @@ class GalleryWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         onComplete: () -> Unit = {}
     ) {
+        val seqCounter = requestSequences.getOrPut(appWidgetId) { AtomicInteger(0) }
+        val requestToken = seqCounter.incrementAndGet()
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val owner = prefs.getString(OWNER_KEY, "") ?: ""
+        fun isCurrent() = seqCounter.get() == requestToken && owner == prefs.getString(OWNER_KEY, "")
         val isUnlocked = isPremiumUnlocked(context)
         val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -261,7 +287,6 @@ class GalleryWidgetProvider : AppWidgetProvider() {
 
         val scale = getGalleryScale(context, appWidgetId)
         val imagesList = getGalleryImages(context, appWidgetId)
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val rawIndex = prefs.getInt("flutter.gallery_current_index_$appWidgetId", 0)
         val title = getGalleryTitle(context, appWidgetId)
 
@@ -277,7 +302,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
             val imageUrl = imagesList[safeIndex]
             val clickIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                data = Uri.parse("moely://widget/gallery/click?widgetId=$appWidgetId&image=${Uri.encode(imageUrl)}")
+                data = Uri.parse("moely://widget/gallery/click?widgetId=$appWidgetId&owner=${Uri.encode(owner)}&image=${Uri.encode(imageUrl)}")
             }
             clickPI = PendingIntent.getActivity(context, appWidgetId * 10 + 4, clickIntent, flag)
         }
@@ -321,8 +346,6 @@ class GalleryWidgetProvider : AppWidgetProvider() {
 
         val imageUrl = imagesList[safeIndex]
         val indicatorText = "${safeIndex + 1}/${imagesList.size}"
-        val seqCounter = requestSequences.getOrPut(appWidgetId) { AtomicInteger(0) }
-        val requestToken = seqCounter.incrementAndGet()
 
         // Partially update indicator, title & button intents without clearing the existing image to avoid flicker
         val partialViews = RemoteViews(context.packageName, R.layout.widget_gallery)
@@ -340,7 +363,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
                 }
 
                 // Discard stale result if a newer flip/update request was issued
-                if (seqCounter.get() != requestToken) {
+                if (!isCurrent()) {
                     return@thread
                 }
 
@@ -362,7 +385,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
                 appWidgetManager.updateAppWidget(appWidgetId, threadViews)
             } catch (t: Throwable) {
                 Log.e(TAG, "[GalleryWidgetProvider] Error updating widget $appWidgetId: ${t.message}", t)
-                if (seqCounter.get() == requestToken) {
+                if (isCurrent()) {
                     try {
                         val threadViews = RemoteViews(context.packageName, R.layout.widget_gallery)
                         setupBaseViews(threadViews)
@@ -385,15 +408,7 @@ class GalleryWidgetProvider : AppWidgetProvider() {
 
     private fun getGalleryImages(context: Context, appWidgetId: Int): List<String> {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val instanceKey = "flutter.gallery_images_$appWidgetId"
-        if (prefs.contains(instanceKey)) {
-            return parseImageList(prefs.getString(instanceKey, "") ?: "")
-        }
-        val globalKey = "flutter.gallery_images"
-        if (prefs.contains(globalKey)) {
-            return parseImageList(prefs.getString(globalKey, "") ?: "")
-        }
-        return emptyList()
+        return readImages(prefs, appWidgetId)
     }
 
     private fun getGalleryTitle(context: Context, appWidgetId: Int): String {

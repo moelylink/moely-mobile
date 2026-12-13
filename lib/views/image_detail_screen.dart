@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/image_item.dart';
 import '../models/image_details.dart';
@@ -16,6 +15,8 @@ import '../services/image_details_parser.dart';
 import '../services/translation_service.dart';
 import '../utils/download_helper.dart';
 import '../utils/cache_helper.dart';
+import '../utils/detail_requests.dart';
+import '../utils/favorites_cache.dart';
 import '../widgets/auto_scrolling_text.dart';
 import '../services/wallpaper_service.dart';
 import '../services/settings_service.dart';
@@ -28,7 +29,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:open_filex/open_filex.dart';
 import '../utils/history_helper.dart';
 import '../utils/toast_helper.dart';
-import '../widgets/moely_error_widget.dart';
+import '../utils/interactive_swipe_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
@@ -65,12 +66,15 @@ class ImageDetailScreen extends StatefulWidget {
 }
 
 class _ImageDetailScreenState extends State<ImageDetailScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late MoelyImage _currentImage;
+  final _requests = DetailRequests();
+  late String _favoriteOwner;
   ImageDetails? _details;
   bool _isLoadingDetails = true;
   bool _hasDetailsError = false;
   Set<String> _favoritedImageUrls = {};
+  final Set<String> _pendingFavoriteUrls = {};
   bool _isThumbnailCached = false;
 
   // Translation state
@@ -83,12 +87,29 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   // Animation controller for heart scale effect
   late final AnimationController _heartController;
   late final Animation<double> _heartScaleAnimation;
+  late final AnimationController _doubleTapBurstController;
+  late final Animation<double> _doubleTapBurstScale;
+  late final Animation<double> _doubleTapBurstOpacity;
+  int? _doubleTapBurstIndex;
+  Offset? _doubleTapBurstOffset;
+  TapDownDetails? _imageDoubleTapDetails;
 
-  // Overscroll scroll controller and tracking state
+  // Overscroll & horizontal swipe gesture tracking state
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<double> _overscrollBottomNotifier = ValueNotifier(0.0);
   final ValueNotifier<double> _overscrollTopNotifier = ValueNotifier(0.0);
+  final ValueNotifier<double> _horizontalDragNotifier = ValueNotifier(0.0);
+  late final AnimationController _horizontalResetController;
+  late final Animation<double> _horizontalResetCurve;
+  double _horizontalResetStartValue = 0.0;
+  VelocityTracker? _swipeVelocityTracker;
   int? _activePointerId;
+  bool _allowHorizontalTracking = false;
+  bool? _horizontalLock;
+  int _lockedHorizontalDirection = 0; // 1: swipe back, -1: swipe to artist
+  bool _isDrivingRouteSwipeBack = false;
+  Offset _dragAccumulatedDelta = Offset.zero;
+  bool _horizontalThresholdReached = false;
   bool _isTransitioningImage = false;
   bool _hasPrevImage = false;
 
@@ -138,6 +159,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   void initState() {
     super.initState();
     _currentImage = widget.image;
+    _favoriteOwner = AuthService.instance.userId;
+    AuthService.instance.addListener(_onFavoriteAccountChanged);
     _heartController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 200),
@@ -146,6 +169,57 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.4), weight: 50),
       TweenSequenceItem(tween: Tween(begin: 1.4, end: 1.0), weight: 50),
     ]).animate(_heartController);
+
+    _doubleTapBurstController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    _doubleTapBurstScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 0.4, end: 1.25)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 40,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.25, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 25,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.15),
+        weight: 35,
+      ),
+    ]).animate(_doubleTapBurstController);
+    _doubleTapBurstOpacity = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 15),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 45),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 40,
+      ),
+    ]).animate(_doubleTapBurstController);
+    _doubleTapBurstController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() {
+          _doubleTapBurstIndex = null;
+          _doubleTapBurstOffset = null;
+        });
+      }
+    });
+
+    _horizontalResetController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _horizontalResetCurve = CurvedAnimation(
+      parent: _horizontalResetController,
+      curve: Curves.easeOutCubic,
+    );
+    _horizontalResetController.addListener(() {
+      _horizontalDragNotifier.value =
+          _horizontalResetStartValue * (1.0 - _horizontalResetCurve.value);
+    });
 
     _checkHistoryStatus();
     _checkThumbnailCache();
@@ -164,17 +238,18 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   }
 
   Future<void> _checkThumbnailCache() async {
+    final current = _requests.visit();
     try {
       final fileInfo = await AppImageCacheManager().getFileFromCache(
         _currentImage.urls,
       );
-      if (mounted) {
+      if (mounted && current()) {
         setState(() {
           _isThumbnailCached = fileInfo != null;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && current()) {
         setState(() {
           _isThumbnailCached = false;
         });
@@ -286,8 +361,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   }
 
   Future<void> _checkHistoryStatus() async {
+    final current = _requests.visit();
     final status = await _hasHistory();
-    if (mounted) {
+    if (mounted && current()) {
       setState(() {
         _hasPrevImage = status;
       });
@@ -419,10 +495,11 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
     if (!AppSettings.instance.enableOverscrollRandom) return;
     if (_isPreloadingNext || _preloadedNextImage != null) return;
     _isPreloadingNext = true;
+    final current = _requests.visit();
 
     try {
       final indexList = await _getOrFetchIndexList();
-      if (indexList.isEmpty) return;
+      if (!mounted || !current() || indexList.isEmpty) return;
 
       final random = math.Random();
       MoelyImage randomImage = indexList[random.nextInt(indexList.length)];
@@ -434,18 +511,23 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
       final details = await ImageDetailsParser.fetchDetails(randomImage.id);
 
+      if (!mounted || !current() || details == null ||
+          details.id != randomImage.id ||
+          (details.previewUrls.isEmpty && details.downloadUrls.isEmpty)) {
+        return;
+      }
       _preloadedNextImage = randomImage;
       _preloadedNextDetails = details;
 
       // Track random image ID and preview URLs for cache eviction
       _randomImageIds.add(randomImage.id);
-      if (details != null && details.previewUrls.isNotEmpty) {
+      if (details.previewUrls.isNotEmpty) {
         _randomImageUrlsToEvict.addAll(details.previewUrls);
       } else if (randomImage.urls.isNotEmpty) {
         _randomImageUrlsToEvict.add(_getHighResUrl(randomImage.urls));
       }
 
-      if (mounted && details != null && details.previewUrls.isNotEmpty) {
+      if (mounted && details.previewUrls.isNotEmpty) {
         final firstImgUrl = details.previewUrls.first;
         precacheImage(
           CachedNetworkImageProvider(
@@ -470,7 +552,36 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       debugPrint('Error preloading next image: $e');
     } finally {
       _isPreloadingNext = false;
+      if (mounted && !current()) _preloadNextImage();
     }
+  }
+
+  void _switchImage(MoelyImage image, [ImageDetails? details]) {
+    _requests.changeImage();
+    _resetGestureTracking();
+    setState(() {
+      _currentImage = image;
+      _details = details;
+      _isLoadingDetails = details == null;
+      _hasDetailsError = false;
+      _favoritedImageUrls.clear();
+      _pendingFavoriteUrls.clear();
+      _isTranslating = false;
+      _isTranslated = false;
+      _translatedTags = '';
+      _translatedDescription = '';
+      _actualTranslationEngine = '';
+      _isThumbnailCached = false;
+      _preloadedNextImage = null;
+      _preloadedNextDetails = null;
+    });
+    _checkThumbnailCache();
+    _checkFavoriteStatus();
+    HistoryHelper.addToHistory(image.id, image.urls);
+    if (_scrollController.hasClients) _scrollController.jumpTo(0.0);
+    _checkHistoryStatus();
+    if (details == null) _loadDetails();
+    _preloadNextImage();
   }
 
   Future<void> _loadRandomImage() async {
@@ -486,39 +597,14 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         final nextDetails = _preloadedNextDetails!;
 
         await _pushToHistory(_currentImage);
+        if (!mounted) return;
 
-        _overscrollBottomNotifier.value = 0.0;
-        _overscrollTopNotifier.value = 0.0;
-        setState(() {
-          _currentImage = nextImage;
-          _details = nextDetails;
-          _isLoadingDetails = false;
-          _favoritedImageUrls.clear();
-          _isTranslating = false;
-          _isTranslated = false;
-          _translatedTags = '';
-          _translatedDescription = '';
-          _actualTranslationEngine = '';
-          _isThumbnailCached = false;
-
-          _preloadedNextImage = null;
-          _preloadedNextDetails = null;
-        });
-
-        _checkThumbnailCache();
-        _checkFavoriteStatus();
-        HistoryHelper.addToHistory(nextImage.id, nextImage.urls);
-
-        if (_scrollController.hasClients) {
-          _scrollController.jumpTo(0.0);
-        }
-
-        _checkHistoryStatus();
-        _preloadNextImage();
+        _switchImage(nextImage, nextDetails);
         return;
       }
 
       final indexList = await _getOrFetchIndexList();
+      if (!mounted) return;
       if (indexList.isEmpty) {
         throw Exception('Empty index list');
       }
@@ -532,6 +618,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       }
 
       await _pushToHistory(_currentImage);
+      if (!mounted) return;
 
       // Track random image ID and preview URLs for cache eviction
       _randomImageIds.add(randomImage.id);
@@ -539,33 +626,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         _randomImageUrlsToEvict.add(_getHighResUrl(randomImage.urls));
       }
 
-      _overscrollBottomNotifier.value = 0.0;
-      _overscrollTopNotifier.value = 0.0;
-      setState(() {
-        _currentImage = randomImage;
-        _details = null;
-        _isLoadingDetails = true;
-        _favoritedImageUrls.clear();
-        _isTranslating = false;
-        _isTranslated = false;
-        _translatedTags = '';
-        _translatedDescription = '';
-        _actualTranslationEngine = '';
-        _isThumbnailCached = false;
-      });
-
-      _checkThumbnailCache();
-      _checkFavoriteStatus();
-      HistoryHelper.addToHistory(randomImage.id, randomImage.urls);
-
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0.0);
-      }
-
-      _checkHistoryStatus();
-      _loadDetails();
-      _preloadNextImage();
+      _switchImage(randomImage);
     } catch (e) {
+      if (!mounted) return;
       debugPrint('Error loading random image: $e');
       setState(() {
         _isLoadingDetails = false;
@@ -584,33 +647,9 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
     try {
       final prevImage = await _popFromHistory();
+      if (!mounted) return;
       if (prevImage != null) {
-        _overscrollBottomNotifier.value = 0.0;
-        _overscrollTopNotifier.value = 0.0;
-        setState(() {
-          _currentImage = prevImage;
-          _details = null;
-          _isLoadingDetails = true;
-          _favoritedImageUrls.clear();
-          _isTranslating = false;
-          _isTranslated = false;
-          _translatedTags = '';
-          _translatedDescription = '';
-          _actualTranslationEngine = '';
-          _isThumbnailCached = false;
-        });
-
-        _checkThumbnailCache();
-        _checkFavoriteStatus();
-        HistoryHelper.addToHistory(prevImage.id, prevImage.urls);
-
-        if (_scrollController.hasClients) {
-          _scrollController.jumpTo(0.0);
-        }
-
-        _checkHistoryStatus();
-        _loadDetails();
-        _preloadNextImage();
+        _switchImage(prevImage);
       } else {
         setState(() {
           _isLoadingDetails = false;
@@ -621,19 +660,128 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
     }
   }
 
-  Future<void> _handleScrollRelease() async {
-    const double threshold = 100.0;
-    final topOverscroll = _overscrollTopNotifier.value;
-    final bottomOverscroll = _overscrollBottomNotifier.value;
+  static const double _swipeTriggerThreshold = 80.0;
 
+  bool get _canOpenArtistProfile =>
+      _details?.hasArtistPage == true &&
+      (_details?.artistUid?.isNotEmpty ?? false);
+
+  String get _artistDisplayName =>
+      (_details != null &&
+          _details!.user != 'Unknown' &&
+          _details!.user.isNotEmpty)
+      ? _details!.user
+      : _currentImage.cleanUser;
+
+  void _openArtistProfile({double? initialProgress}) {
+    if (!_canOpenArtistProfile) return;
+    final targetUid = _details!.artistUid!;
+    final targetName = _artistDisplayName;
+
+    Navigator.push(
+      context,
+      InteractiveSwipePageRoute(
+        initialProgress: initialProgress,
+        enableSwipeBackGesture: true,
+        builder: (context) => ArtistProfileScreen(
+          artistUid: targetUid,
+          artistName: targetName,
+        ),
+      ),
+    );
+  }
+
+  void _animateHorizontalDragReset() {
+    _horizontalResetStartValue = _horizontalDragNotifier.value;
+    if (_horizontalResetStartValue.abs() <= 0.5) {
+      _horizontalDragNotifier.value = 0.0;
+      return;
+    }
+    _horizontalResetController.forward(from: 0.0);
+  }
+
+  void _resetGestureTracking({bool resetHorizontal = true}) {
     _overscrollTopNotifier.value = 0.0;
     _overscrollBottomNotifier.value = 0.0;
+    if (resetHorizontal) {
+      _horizontalResetController.stop();
+      _horizontalDragNotifier.value = 0.0;
+    }
+    _allowHorizontalTracking = false;
+    _horizontalLock = null;
+    _lockedHorizontalDirection = 0;
+    _isDrivingRouteSwipeBack = false;
+    _dragAccumulatedDelta = Offset.zero;
+    _horizontalThresholdReached = false;
+  }
+
+  void _cancelNavigationGesture() {
+    _activePointerId = null;
+    _swipeVelocityTracker = null;
+    if (_isDrivingRouteSwipeBack) {
+      InteractiveSwipePageRoute.of(context)?.cancelSwipeBack();
+    }
+    _resetGestureTracking(resetHorizontal: false);
+    _animateHorizontalDragReset();
+  }
+
+  Future<void> _handleScrollRelease({double velocityX = 0.0}) async {
+    const double verticalThreshold = 100.0;
+    final topOverscroll = _overscrollTopNotifier.value;
+    final bottomOverscroll = _overscrollBottomNotifier.value;
+    final horizontalDrag = _horizontalDragNotifier.value;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
+    if (_isDrivingRouteSwipeBack) {
+      _resetGestureTracking();
+      InteractiveSwipePageRoute.of(context)?.endSwipeBack(velocityX, screenWidth);
+      return;
+    }
+
+    if (AppSettings.instance.enableDetailGestures &&
+        horizontalDrag != 0.0) {
+      if (horizontalDrag < 0) {
+        if (_canOpenArtistProfile) {
+          final progress = (-horizontalDrag / screenWidth).clamp(0.0, 1.0);
+          final bool shouldOpen =
+              progress >= 0.22 || (velocityX <= -650.0 && progress > 0.05);
+          if (shouldOpen && !_isTransitioningImage) {
+            _resetGestureTracking(resetHorizontal: false);
+            _openArtistProfile(initialProgress: progress);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _horizontalDragNotifier.value = 0.0;
+              }
+            });
+            return;
+          }
+        }
+        _resetGestureTracking(resetHorizontal: false);
+        _animateHorizontalDragReset();
+        return;
+      }
+
+      // Fallback right-swipe handling when pushed via a non-InteractiveSwipePageRoute
+      final progress = (horizontalDrag / screenWidth).clamp(0.0, 1.0);
+      final bool shouldPop =
+          progress >= 0.25 || (velocityX >= 650.0 && progress > 0.05);
+      if (shouldPop && !_isTransitioningImage && mounted) {
+        _resetGestureTracking();
+        Navigator.pop(context);
+        return;
+      }
+      _resetGestureTracking(resetHorizontal: false);
+      _animateHorizontalDragReset();
+      return;
+    }
+
+    _resetGestureTracking();
 
     if (_isTransitioningImage) return;
 
-    if (topOverscroll >= threshold && _hasPrevImage) {
+    if (topOverscroll >= verticalThreshold && _hasPrevImage) {
       _loadPreviousImage();
-    } else if (bottomOverscroll >= threshold &&
+    } else if (bottomOverscroll >= verticalThreshold &&
         AppSettings.instance.enableOverscrollRandom) {
       _loadRandomImage();
     }
@@ -641,10 +789,15 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_onFavoriteAccountChanged);
+    _requests.changeImage();
     _scrollController.dispose();
     _overscrollBottomNotifier.dispose();
     _overscrollTopNotifier.dispose();
+    _horizontalDragNotifier.dispose();
+    _horizontalResetController.dispose();
     _heartController.dispose();
+    _doubleTapBurstController.dispose();
     _clearHistory();
 
     // Evict all random and preloaded image and details cache dynamically upon exit
@@ -666,6 +819,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   }
 
   Future<void> _loadDetails({bool forceRefresh = false}) async {
+    final imageId = _currentImage.id;
+    final current = _requests.loadDetails();
     setState(() {
       _isLoadingDetails = true;
       _hasDetailsError = false;
@@ -673,15 +828,20 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
     try {
       final details = await ImageDetailsParser.fetchDetails(
-        _currentImage.id,
+        imageId,
         forceRefresh: forceRefresh,
       );
-      if (mounted) {
+      if (mounted && current() && _currentImage.id == imageId) {
+        if (details != null && imageId.isNotEmpty && details.id != imageId) {
+          throw StateError('Unexpected image ID');
+        }
         final bool isFailed =
             (details == null ||
             (details.previewUrls.isEmpty && details.downloadUrls.isEmpty));
         setState(() {
           _details = details;
+          _isTranslating = false;
+          _isTranslated = false;
           _hasDetailsError = isFailed;
           if (details != null && !isFailed) {
             _currentImage = MoelyImage(
@@ -709,7 +869,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         }
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && current() && _currentImage.id == imageId) {
         setState(() {
           _isLoadingDetails = false;
           _hasDetailsError = true;
@@ -766,193 +926,133 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
     ToastHelper.show(rootContext, message, type: toastType);
   }
 
-  Future<List<dynamic>> _loadLocalFavorites() async {
-    final userId = AuthService.instance.userId;
-    if (userId.isEmpty) return [];
-
-    try {
-      final favDir = await CacheHelper.getFavoritesCacheDir();
-      final jsonFile = File('${favDir.path}/favorites.json');
-
-      // If local cache doesn't exist, lazily fetch all from Supabase once
-      if (!jsonFile.existsSync()) {
-        final response = await Supabase.instance.client
-            .from('bookmarks')
-            .select('id, url, image, created_at')
-            .eq('user_id', userId)
-            .order('created_at', ascending: false);
-
-        final List<dynamic> cloudBookmarks = response as List;
-        await jsonFile.writeAsString(json.encode(cloudBookmarks));
-        return cloudBookmarks;
-      }
-
-      final content = await jsonFile.readAsString();
-      return json.decode(content) as List;
-    } catch (e) {
-      debugPrint('Error loading favorites cache: $e');
-      return [];
-    }
+  void _onFavoriteAccountChanged() {
+    final owner = AuthService.instance.userId;
+    if (!mounted || owner == _favoriteOwner) return;
+    _requests.changeAccount();
+    setState(() {
+      _favoriteOwner = owner;
+      _favoritedImageUrls.clear();
+      _pendingFavoriteUrls.clear();
+    });
+    _checkFavoriteStatus();
   }
 
   Future<void> _checkFavoriteStatus() async {
-    final userId = AuthService.instance.userId;
-    if (userId.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _favoritedImageUrls.clear();
-        });
-      }
-      return;
-    }
-
-    final localList = await _loadLocalFavorites();
+    final owner = _favoriteOwner;
+    if (owner.isEmpty) return;
+    final current = _requests.loadFavorites();
     final targetUrl = '/img/${_currentImage.id}/';
-
-    // Filter bookmarks belonging to this work ID and extract their thumbnail URLs
-    final matchingBookmarks = localList.where(
-      (item) => item['url'] == targetUrl,
-    );
-    final favoritedUrls = matchingBookmarks
-        .map((item) => item['image'].toString())
-        .toSet();
-
-    if (mounted) {
-      setState(() {
-        _favoritedImageUrls = favoritedUrls;
-      });
+    try {
+      final cache = await FavoritesCache.open(owner);
+      final rows = await cache.fetch(preferCache: true);
+      if (!mounted || !current() || owner != AuthService.instance.userId) return;
+      final favorites = rows
+          .where((row) => row['url'] == targetUrl)
+          .map((row) => row['image'].toString())
+          .toSet();
+      // Keep optimistic changes while the cloud operation is pending.
+      favorites.removeAll(_pendingFavoriteUrls);
+      favorites.addAll(_favoritedImageUrls.intersection(_pendingFavoriteUrls));
+      setState(() => _favoritedImageUrls = favorites);
+    } catch (e) {
+      debugPrint('Error loading favorites: $e');
     }
   }
 
-  Future<void> _addFavorite(String userId, String rawImgUrl, int index) async {
+  Future<void> _setFavorite(
+    String owner,
+    String thumbnailUrl, {
+    required bool add,
+  }) async {
+    if (owner != _favoriteOwner || !_pendingFavoriteUrls.add(thumbnailUrl)) return;
     final detailUrl = '/img/${_currentImage.id}/';
-    final thumbnailUrl = _getThumbnailUrl(rawImgUrl, index);
+    final current = _requests.favoriteEdit();
+    bool active() => mounted && current() && owner == AuthService.instance.userId;
 
-    setState(() {
-      _favoritedImageUrls.add(thumbnailUrl);
-    });
+    void update(bool selected) {
+      setState(() {
+        if (selected) {
+          _favoritedImageUrls.add(thumbnailUrl);
+        } else {
+          _favoritedImageUrls.remove(thumbnailUrl);
+        }
+      });
+    }
+
+    update(add);
     _heartController.forward(from: 0.0);
-
     try {
-      // 1. Insert into Supabase
-      final response = await Supabase.instance.client.from('bookmarks').insert([
-        {
-          'user_id': userId,
+      final bookmarks = Supabase.instance.client.from('bookmarks');
+      Map<String, dynamic>? inserted;
+      if (add) {
+        inserted = await bookmarks.insert({
+          'user_id': owner,
           'url': detailUrl,
           'image': thumbnailUrl,
           'created_at': DateTime.now().toUtc().toIso8601String(),
-        },
-      ]).select();
-
-      // 2. Update local JSON cache
-      try {
-        final favDir = await CacheHelper.getFavoritesCacheDir();
-        final jsonFile = File('${favDir.path}/favorites.json');
-        if (jsonFile.existsSync()) {
-          final content = await jsonFile.readAsString();
-          final List<dynamic> localList = json.decode(content);
-          if (response is List && response.isNotEmpty) {
-            localList.insert(0, response.first);
-            await jsonFile.writeAsString(json.encode(localList));
-          }
-        }
-      } catch (e) {
-        debugPrint('Error updating local favorites cache: $e');
+        }).select('id, url, image, created_at').single();
+      } else {
+        await bookmarks.delete()
+            .eq('user_id', owner)
+            .eq('url', detailUrl)
+            .eq('image', thumbnailUrl);
       }
 
-      _showNotification('已添加到收藏！', type: 'success');
-    } catch (error) {
-      debugPrint('Error adding to favorites: $error');
-      setState(() {
-        _favoritedImageUrls.remove(thumbnailUrl);
-      });
-
-      if (mounted) {
-        showDialog(
-          context: context,
-          builder: (context) {
-            final theme = Theme.of(context);
-            return AlertDialog(
-              backgroundColor: theme.colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 24.0,
-                vertical: 24.0,
-              ),
-              title: const Row(
-                children: [
-                  Icon(Icons.error_outline_rounded, color: Colors.red),
-                  SizedBox(width: 10),
-                  Text('收藏失败', style: TextStyle(fontWeight: FontWeight.bold)),
-                ],
-              ),
-              content: SizedBox(
-                width: MediaQuery.of(context).size.width * 0.85,
-                child: const Text('添加收藏失败，请重试'),
-              ),
-              actions: [
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('确定'),
-                ),
-              ],
-            );
-          },
+      if (active()) {
+        _showNotification(
+          add ? '已添加到收藏！' : '已取消收藏',
+          type: add ? 'success' : 'info',
         );
       }
-    }
-  }
 
-  Future<void> _removeFavorite(
-    String userId,
-    String rawImgUrl,
-    int index,
-  ) async {
-    final detailUrl = '/img/${_currentImage.id}/';
-    final thumbnailUrl = _getThumbnailUrl(rawImgUrl, index);
-
-    setState(() {
-      _favoritedImageUrls.remove(thumbnailUrl);
-    });
-
-    try {
-      // 1. Delete from Supabase
-      await Supabase.instance.client
-          .from('bookmarks')
-          .delete()
-          .eq('user_id', userId)
-          .eq('url', detailUrl)
-          .eq('image', thumbnailUrl);
-
-      // 2. Update local JSON cache
+      // The cloud write belongs to the original owner, even after navigation.
       try {
-        final favDir = await CacheHelper.getFavoritesCacheDir();
-        final jsonFile = File('${favDir.path}/favorites.json');
-        if (jsonFile.existsSync()) {
-          final content = await jsonFile.readAsString();
-          final List<dynamic> localList = json.decode(content);
-          localList.removeWhere(
-            (item) => item['url'] == detailUrl && item['image'] == thumbnailUrl,
-          );
-          await jsonFile.writeAsString(json.encode(localList));
+        final cache = await FavoritesCache.open(owner);
+        if (inserted != null) {
+          await cache.add(inserted);
+        } else {
+          await cache.remove(url: detailUrl, thumbnail: thumbnailUrl);
         }
       } catch (e) {
-        debugPrint('Error removing from local favorites cache: $e');
+        debugPrint('Error updating favorites cache: $e');
       }
-
-      _showNotification('已取消收藏', type: 'info');
+      if (!active()) {
+        if (mounted && owner == _favoriteOwner && detailUrl == '/img/${_currentImage.id}/') {
+          _checkFavoriteStatus();
+        }
+        return;
+      }
     } catch (error) {
-      debugPrint('Error removing from favorites: $error');
-      setState(() {
-        _favoritedImageUrls.add(thumbnailUrl);
-      });
-      _showNotification('取消收藏失败，请重试', type: 'error');
+      if (!active()) return;
+      update(!add);
+      _showNotification(add ? '添加收藏失败，请重试' : '取消收藏失败，请重试', type: 'error');
+    } finally {
+      if (active()) {
+        _requests.invalidateFavorites();
+        _pendingFavoriteUrls.remove(thumbnailUrl);
+      }
     }
   }
 
-  void _toggleFavorite(String rawImgUrl, int index) async {
+  void _handleImageDoubleTap(String rawImgUrl, int index) {
+    if (!AppSettings.instance.enableDetailGestures) return;
+    if (AuthService.instance.userId.isNotEmpty) {
+      HapticFeedback.lightImpact();
+      setState(() {
+        _doubleTapBurstIndex = index;
+        _doubleTapBurstOffset = _imageDoubleTapDetails?.localPosition;
+      });
+      _doubleTapBurstController.forward(from: 0.0);
+    }
+    _toggleFavorite(rawImgUrl, index, allowRemove: false);
+  }
+
+  void _toggleFavorite(
+    String rawImgUrl,
+    int index, {
+    bool allowRemove = false,
+  }) async {
     final userId = AuthService.instance.userId;
     final thumbnailUrl = _getThumbnailUrl(rawImgUrl, index);
 
@@ -1003,7 +1103,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                       builder: (context) => const LoginScreen(),
                     ),
                   ).then((_) {
-                    _checkFavoriteStatus();
+                    if (mounted) _checkFavoriteStatus();
                   });
                 },
                 child: const Text('确定'),
@@ -1015,10 +1115,19 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       return;
     }
 
+    if (_pendingFavoriteUrls.contains(thumbnailUrl)) {
+      return;
+    }
+
     if (_favoritedImageUrls.contains(thumbnailUrl)) {
-      _showNotification('你已经收藏过了', type: 'info');
+      if (allowRemove) {
+        HapticFeedback.lightImpact();
+        await _setFavorite(userId, thumbnailUrl, add: false);
+      } else {
+        _showNotification('你已经收藏过了', type: 'info');
+      }
     } else {
-      await _addFavorite(userId, rawImgUrl, index);
+      await _setFavorite(userId, thumbnailUrl, add: true);
     }
   }
 
@@ -1377,7 +1486,8 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       return;
     }
 
-    if (_details == null) return;
+    final source = _details;
+    if (source == null) return;
 
     setState(() {
       _isTranslating = true;
@@ -1431,6 +1541,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
 
       // 3. Wait for both in parallel
       final results = await Future.wait([tagsFuture, descFuture]);
+      if (!mounted || !identical(source, _details)) return;
       final translatedTags = results[0];
       final translatedDesc = results[1];
 
@@ -1441,6 +1552,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         _isTranslating = false;
       });
     } catch (e) {
+      if (!mounted || !identical(source, _details)) return;
       setState(() {
         _isTranslating = false;
       });
@@ -1453,6 +1565,10 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
   }
 
   void _showWallpaperOptions(int index) {
+    if (Platform.isIOS) {
+      _applyWallpaper(index, 1);
+      return;
+    }
     final theme = Theme.of(context);
     showModalBottomSheet(
       context: context,
@@ -1648,7 +1764,29 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       }
       if (success) await KanbanService.instance.wallpaperReward(owner, rewardId);
       if (mounted && success) {
-        _showNotification('壁纸设置成功！', type: 'success');
+        if (Platform.isIOS) {
+          showDialog(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Text('已保存至系统相册'),
+              content: const Text(
+                '由于 iOS 系统限制，第三方应用无法直接更换桌面或锁屏壁纸。\n\n请打开系统「照片」App 找到刚刚保存的图片，点击分享按钮并选择「用作墙纸」，或在锁屏界面长按自定义壁纸。',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('知道了'),
+                ),
+              ],
+            ),
+          );
+        } else {
+          _showNotification('壁纸设置成功！', type: 'success');
+        }
       }
     } catch (e) {
       if (dialogOpen && mounted) {
@@ -1710,7 +1848,27 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
       backgroundColor: theme.colorScheme.surface,
       body: Listener(
         onPointerDown: (event) {
-          _activePointerId ??= event.pointer;
+          if (_activePointerId == null) {
+            _activePointerId = event.pointer;
+            if (_horizontalResetController.isAnimating) {
+              _horizontalResetController.stop();
+            }
+            _swipeVelocityTracker = VelocityTracker.withKind(event.kind)
+              ..addPosition(event.timeStamp, event.position);
+            final screenWidth = MediaQuery.sizeOf(context).width;
+            // Reserve 24dp on both edges for Android system navigation gestures
+            _allowHorizontalTracking =
+                AppSettings.instance.enableDetailGestures &&
+                event.position.dx > 24.0 &&
+                event.position.dx < screenWidth - 24.0;
+            _horizontalLock = null;
+            _lockedHorizontalDirection = 0;
+            _isDrivingRouteSwipeBack = false;
+            _dragAccumulatedDelta = Offset.zero;
+            _horizontalThresholdReached = false;
+          } else if (event.pointer != _activePointerId) {
+            _cancelNavigationGesture();
+          }
         },
         onPointerMove: (event) {
           if (event.pointer != _activePointerId ||
@@ -1718,6 +1876,76 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
               _isTransitioningImage) {
             return;
           }
+
+          _swipeVelocityTracker?.addPosition(event.timeStamp, event.position);
+          final screenWidth = MediaQuery.sizeOf(context).width;
+
+          if (_allowHorizontalTracking && _horizontalLock == null) {
+            _dragAccumulatedDelta += event.delta;
+            final absDx = _dragAccumulatedDelta.dx.abs();
+            final absDy = _dragAccumulatedDelta.dy.abs();
+            if (absDx > 16.0 || absDy > 16.0) {
+              _horizontalLock = absDx > absDy * 1.5;
+              if (_horizontalLock == true) {
+                _lockedHorizontalDirection =
+                    _dragAccumulatedDelta.dx >= 0 ? 1 : -1;
+                if (_lockedHorizontalDirection == 1) {
+                  final swipeRoute = InteractiveSwipePageRoute.of(context);
+                  if (swipeRoute != null && swipeRoute.canSwipeBack) {
+                    swipeRoute.startSwipeBack();
+                    _isDrivingRouteSwipeBack = true;
+                  }
+                }
+              }
+            }
+          }
+
+          if (_horizontalLock == true) {
+            if (_isDrivingRouteSwipeBack) {
+              final swipeRoute = InteractiveSwipePageRoute.of(context);
+              swipeRoute?.updateSwipeBack(event.delta.dx, screenWidth);
+              final routeProgress = swipeRoute?.swipeProgress ?? 0.0;
+              if (routeProgress >= 0.28 && !_horizontalThresholdReached) {
+                _horizontalThresholdReached = true;
+                HapticFeedback.mediumImpact();
+              } else if (routeProgress < 0.28) {
+                _horizontalThresholdReached = false;
+              }
+              return;
+            }
+
+            double nextDrag = _horizontalDragNotifier.value;
+            if (_lockedHorizontalDirection == -1) {
+              if (_canOpenArtistProfile) {
+                nextDrag =
+                    (nextDrag + event.delta.dx).clamp(-screenWidth, 0.0);
+              } else {
+                // High-damping feedback clamped strictly <= 0 so it never crosses into fallback right-swipe
+                nextDrag =
+                    (nextDrag + event.delta.dx * 0.45).clamp(-80.0, 0.0);
+              }
+            } else if (_lockedHorizontalDirection == 1) {
+              // Fallback right-swipe tracking when pushed via standard PageRoute
+              nextDrag = (nextDrag + event.delta.dx).clamp(0.0, screenWidth);
+            }
+            _horizontalDragNotifier.value = nextDrag;
+
+            final double leftProgress =
+                nextDrag < 0 ? (-nextDrag / screenWidth) : 0.0;
+            final double rightProgress =
+                nextDrag > 0 ? (nextDrag / screenWidth) : 0.0;
+            final bool reached =
+                (_canOpenArtistProfile && leftProgress >= 0.22) ||
+                rightProgress >= 0.25;
+            if (reached && !_horizontalThresholdReached) {
+              _horizontalThresholdReached = true;
+              HapticFeedback.mediumImpact();
+            } else if (!reached) {
+              _horizontalThresholdReached = false;
+            }
+            return;
+          }
+
           final pos = _scrollController.position;
           final dy = event.delta.dy;
 
@@ -1738,16 +1966,147 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
         onPointerUp: (event) {
           if (event.pointer == _activePointerId) {
             _activePointerId = null;
-            _handleScrollRelease();
+            final vx =
+                _swipeVelocityTracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+            _swipeVelocityTracker = null;
+            _handleScrollRelease(velocityX: vx);
           }
         },
         onPointerCancel: (event) {
-          if (event.pointer == _activePointerId) {
-            _activePointerId = null;
-            _handleScrollRelease();
-          }
+          if (event.pointer == _activePointerId) _cancelNavigationGesture();
         },
-        child: Stack(
+        child: ValueListenableBuilder<double>(
+          valueListenable: _horizontalDragNotifier,
+          builder: (context, drag, detailStack) {
+            final screenWidth = MediaQuery.sizeOf(context).width;
+            final bool hasLeftArtistPreview =
+                drag < -0.5 && _canOpenArtistProfile;
+            final double leftProgress = hasLeftArtistPreview
+                ? (-drag / screenWidth).clamp(0.0, 1.0)
+                : 0.0;
+            final bool hasFallbackRightSwipe = drag > 0.5;
+
+            final Offset primaryOffset;
+            if (hasLeftArtistPreview) {
+              primaryOffset = Offset(-0.30 * screenWidth * leftProgress, 0);
+            } else if (hasFallbackRightSwipe) {
+              primaryOffset = Offset(drag, 0);
+            } else {
+              // Keep detail page stationary when no artist profile exists to avoid edge flicker
+              primaryOffset = Offset.zero;
+            }
+
+            // Fixed-slot Stack with ValueKeys so detailStack is never unmounted/rebuilt
+            return Stack(
+              children: [
+                Positioned.fill(
+                  key: const ValueKey('swipe_fallback_bg'),
+                  child: hasFallbackRightSwipe
+                      ? ColoredBox(
+                          color: theme.colorScheme.surface.withValues(
+                            alpha: 0.92,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 24),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.arrow_back_ios_new_rounded,
+                                    size: 18,
+                                    color: platformColor,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    (drag / screenWidth) >= 0.25
+                                        ? '松手返回'
+                                        : '右滑返回',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.75),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                Positioned.fill(
+                  key: const ValueKey('detail_body_layer'),
+                  child: Transform.translate(
+                    offset: primaryOffset,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        detailStack!,
+                        if (hasLeftArtistPreview)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: ColoredBox(
+                                color: Colors.black.withValues(
+                                  alpha: 0.22 * leftProgress,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (hasFallbackRightSwipe)
+                          Positioned(
+                            top: 0,
+                            bottom: 0,
+                            left: -18,
+                            width: 18,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.24),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  key: const ValueKey('swipe_overlay_layer'),
+                  child: IgnorePointer(
+                    child: hasLeftArtistPreview
+                        ? Transform.translate(
+                            offset: Offset(
+                              screenWidth * (1.0 - leftProgress),
+                              0,
+                            ),
+                            child: _buildArtistPreviewWindow(
+                              theme,
+                              platformColor,
+                              leftProgress,
+                            ),
+                          )
+                        : (drag < -0.5
+                              ? _buildHorizontalSwipeIndicator(
+                                  platformColor,
+                                  drag,
+                                )
+                              : const SizedBox.shrink()),
+                  ),
+                ),
+              ],
+            );
+          },
+          child: Stack(
           children: [
             // Dynamic scrolling view containing all illustrations and then metadata at the end (Pixiv-Style)
             Positioned.fill(
@@ -1778,12 +2137,29 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                         ),
                         child: Stack(
                           children: [
-                            // Tap image to trigger immersive zoom view
-                            GestureDetector(
-                              onTap: () => _openFullscreenViewer(
-                                previewsToDisplay,
-                                index,
-                              ),
+                            // Tap image to trigger immersive zoom view, double tap to favorite
+                            ListenableBuilder(
+                              listenable: AppSettings.instance,
+                              builder: (context, child) {
+                                final enableDoubleTap = AppSettings
+                                    .instance
+                                    .enableDetailGestures;
+                                return GestureDetector(
+                                  onTap: () => _openFullscreenViewer(
+                                    previewsToDisplay,
+                                    index,
+                                  ),
+                                  onDoubleTapDown: enableDoubleTap
+                                      ? (details) =>
+                                          _imageDoubleTapDetails = details
+                                      : null,
+                                  onDoubleTap: enableDoubleTap
+                                      ? () =>
+                                          _handleImageDoubleTap(imgUrl, index)
+                                      : null,
+                                  child: child,
+                                );
+                              },
                               child: Container(
                                 key: (widget.isOnboardingTour && index == 0)
                                     ? ImageDetailScreen.previewImageKey
@@ -1995,6 +2371,47 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                               ),
                             ),
 
+                            // Double-tap heart burst animation overlay
+                            if (_doubleTapBurstIndex == index &&
+                                _doubleTapBurstOffset != null)
+                              Positioned(
+                                left: _doubleTapBurstOffset!.dx - 44,
+                                top: _doubleTapBurstOffset!.dy - 44,
+                                child: IgnorePointer(
+                                  child: SizedBox(
+                                    width: 88,
+                                    height: 88,
+                                    child: Center(
+                                      child: AnimatedBuilder(
+                                        animation: _doubleTapBurstController,
+                                        builder: (context, _) {
+                                          return Opacity(
+                                            opacity:
+                                                _doubleTapBurstOpacity.value,
+                                            child: Transform.scale(
+                                              scale: _doubleTapBurstScale.value,
+                                              child: Icon(
+                                                Icons.favorite_rounded,
+                                                color: Colors.redAccent,
+                                                size: 72,
+                                                shadows: [
+                                                  Shadow(
+                                                    color: Colors.black
+                                                        .withValues(alpha: 0.35),
+                                                    blurRadius: 16,
+                                                    offset: const Offset(0, 4),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
                             // 2. Action overlay on TOP-RIGHT of EACH image: Frosted Glass download/favorite/wallpaper capsule
                             Positioned(
                               top: 14,
@@ -2038,10 +2455,13 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        // Favorite Action
+                                        // Favorite Action (tap capsule icon toggles add/remove)
                                         GestureDetector(
-                                          onTap: () =>
-                                              _toggleFavorite(imgUrl, index),
+                                          onTap: () => _toggleFavorite(
+                                            imgUrl,
+                                            index,
+                                            allowRemove: true,
+                                          ),
                                           child: ScaleTransition(
                                             scale: _heartScaleAnimation,
                                             child: Icon(
@@ -2534,7 +2954,224 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                 },
               ),
             ),
+
+            // 8. Horizontal Swipe Edge Indicators removed from inner Stack (rendered at outer Stack)
           ],
+        ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildArtistPreviewWindow(
+    ThemeData theme,
+    Color platformColor,
+    double progress,
+  ) {
+    final bool isReady = progress >= 0.22;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Scaffold(
+          backgroundColor: theme.colorScheme.surface,
+          appBar: AppBar(
+            title: SizedBox(
+              height: 28,
+              child: Center(
+                child: Text(
+                  _artistDisplayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+            centerTitle: true,
+            elevation: 0,
+            backgroundColor: Colors.transparent,
+            leading: const Icon(Icons.arrow_back_ios_new_rounded),
+            actions: const [
+              Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.08,
+                      ),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: theme.colorScheme.shadow.withValues(alpha: 0.04),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: platformColor.withValues(alpha: 0.12),
+                        ),
+                        child: Icon(
+                          Icons.palette_outlined,
+                          size: 30,
+                          color: platformColor,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _artistDisplayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              isReady ? '松手进入画师主页' : '继续左滑查看画师作品',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: isReady
+                                    ? platformColor
+                                    : theme.colorScheme.onSurface.withValues(
+                                        alpha: 0.55,
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: Center(
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: platformColor.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          bottom: 0,
+          left: -18,
+          width: 18,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.24),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHorizontalSwipeIndicator(Color platformColor, double drag) {
+    if (drag.abs() <= 6.0) {
+      return const SizedBox.shrink();
+    }
+    final progress = (drag.abs() / _swipeTriggerThreshold).clamp(0.0, 1.0);
+
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: RepaintBoundary(
+          child: Opacity(
+            opacity: progress,
+            child: Transform.translate(
+              offset: Offset((1.0 - progress) * 20.0, 0),
+              child: Transform.scale(
+                scale: 0.88 + 0.12 * progress,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade700.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 12,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.person_off_outlined,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _isLoadingDetails ? '画师信息加载中' : '暂无画师主页',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -2641,31 +3278,11 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
           Row(
             children: [
               Expanded(
-                child:
-                    (_details?.hasArtistPage == true &&
-                        _details?.artistUid?.isNotEmpty == true)
+                child: _canOpenArtistProfile
                     ? Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: () {
-                            final targetUid = _details!.artistUid!;
-                            final targetName =
-                                (_details != null &&
-                                    _details!.user != 'Unknown' &&
-                                    _details!.user.isNotEmpty)
-                                ? _details!.user
-                                : _currentImage.cleanUser;
-
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ArtistProfileScreen(
-                                  artistUid: targetUid,
-                                  artistName: targetName,
-                                ),
-                              ),
-                            );
-                          },
+                          onTap: _openArtistProfile,
                           borderRadius: BorderRadius.circular(8),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -2981,7 +3598,7 @@ class _ImageDetailScreenState extends State<ImageDetailScreen>
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
+                    InteractiveSwipePageRoute(
                       builder: (context) => ImageDetailScreen(
                         image: MoelyImage(
                           id: item.id,

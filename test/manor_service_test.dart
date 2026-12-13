@@ -80,9 +80,13 @@ class TestCloud extends ManorCloud {
       case 'study':
       case 'sleep':
         result['steps'] = action.payload['steps'];
+        final steps = result['steps'] as int;
+        final paired = steps + (data['carry'] as int? ?? 0);
+        final earned = action.type == 'study' ? paired ~/ 2 : steps;
+        result['earned_tenths'] = earned;
+        if (action.type == 'study') data['carry'] = paired % 2;
         data['collected_stars'] =
-            (data['collected_stars'] ?? 0) +
-            result['steps'] * (action.type == 'study' ? 0.05 : 0.1);
+            (((data['collected_stars'] ?? 0) * 10).floor() + earned) / 10;
         if (action.type == 'study') data['feed_stock'] -= result['steps'] * 5;
       case 'wheel':
         data['feed_stock'] -= 50;
@@ -282,6 +286,64 @@ void main() {
       await login('a');
       expect(service.feedStock, 250);
       expect(cloud.row('b')['feed_stock'], 200);
+    },
+  );
+
+  test('switching during settlement charges each interval only once', () async {
+    cloud.row('b');
+    await login('b');
+    await service.updateState(KanbanState.studying);
+    cloud.now = cloud.now.add(const Duration(minutes: 12));
+    cloud.block = Completer();
+    cloud.started = Completer();
+    service.checkProgress();
+    await cloud.started!.future.timeout(const Duration(seconds: 4));
+    final stop = service.updateState(KanbanState.idle);
+    cloud.block!.complete();
+    expect(await stop, isTrue);
+    expect(cloud.calls.where((a) => a == 'study'), hasLength(1));
+    expect(service.currentState, KanbanState.idle);
+    expect(service.feedStock, 195);
+    expect(service.collectedStars, 0);
+    expect(service.starBalanceText, '0.0');
+    await service.updateState(KanbanState.studying);
+    cloud.now = cloud.now.add(const Duration(minutes: 12));
+    await service.updateState(KanbanState.idle);
+    expect(service.collectedStars, 0.1);
+    expect(service.feedStock, 190);
+  });
+
+  test(
+    'legacy star balances are floored before display and spending',
+    () async {
+      cloud.row('b')['collected_stars'] = 1.99;
+      await login('b');
+      expect(service.collectedStars, 1.9);
+      expect(service.starBalanceText, '1.9');
+    },
+  );
+
+  test(
+    'late background wallpaper rewards respect the original account and day',
+    () async {
+      cloud.row('a');
+      cloud.row('b');
+      await login('b');
+      for (int i = 1; i <= 3; i++) {
+        await service.wallpaperReward('b', 'id$i');
+        await service.pushToCloud();
+      }
+      await login('a');
+      await service.wallpaperReward('b', 'id4');
+      await login('b');
+      expect(service.feedStock, 350);
+      expect(service.dailyWallpaperRewards, 3);
+      await login('a');
+      cloud.now = cloud.now.add(const Duration(days: 1));
+      await service.wallpaperReward('b', 'id5');
+      await login('b');
+      expect(service.feedStock, 400);
+      expect(service.dailyWallpaperRewards, 1);
     },
   );
 }

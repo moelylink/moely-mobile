@@ -31,6 +31,7 @@ class AppSettings extends ChangeNotifier {
   String _downloadPath = '';
   bool _backgroundDownloadImages = false;
   bool _enableOverscrollRandom = true;
+  bool _enableDetailGestures = true;
   bool _enableInfiniteScroll = false;
   bool _showGridImageInfo = true;
   bool _autoCheckUpdate = true;
@@ -82,6 +83,7 @@ class AppSettings extends ChangeNotifier {
   String get downloadPath => _downloadPath;
   bool get backgroundDownloadImages => _backgroundDownloadImages;
   bool get enableOverscrollRandom => _enableOverscrollRandom;
+  bool get enableDetailGestures => _enableDetailGestures;
   bool get enableInfiniteScroll => _enableInfiniteScroll;
   bool get showGridImageInfo => _showGridImageInfo;
   bool get autoCheckUpdate => _autoCheckUpdate;
@@ -149,6 +151,14 @@ class AppSettings extends ChangeNotifier {
         }
         if (data['enableOverscrollRandom'] != null) {
           _enableOverscrollRandom = data['enableOverscrollRandom'];
+        }
+        if (data['enableDetailGestures'] != null) {
+          _enableDetailGestures = data['enableDetailGestures'] == true;
+        } else if (data['enableDetailSwipeGestures'] != null ||
+            data['enableDetailDoubleTapFavorite'] != null) {
+          _enableDetailGestures =
+              (data['enableDetailSwipeGestures'] ?? true) == true ||
+              (data['enableDetailDoubleTapFavorite'] ?? true) == true;
         }
         if (data['enableInfiniteScroll'] != null) {
           _enableInfiniteScroll = data['enableInfiniteScroll'];
@@ -259,6 +269,7 @@ class AppSettings extends ChangeNotifier {
         'downloadPath': _downloadPath,
         'backgroundDownloadImages': _backgroundDownloadImages,
         'enableOverscrollRandom': _enableOverscrollRandom,
+        'enableDetailGestures': _enableDetailGestures,
         'enableInfiniteScroll': _enableInfiniteScroll,
         'showGridImageInfo': _showGridImageInfo,
         'autoCheckUpdate': _autoCheckUpdate,
@@ -393,6 +404,12 @@ class AppSettings extends ChangeNotifier {
 
   void setEnableOverscrollRandom(bool enable) {
     _enableOverscrollRandom = enable;
+    save();
+    notifyListeners();
+  }
+
+  void setEnableDetailGestures(bool enable) {
+    _enableDetailGestures = enable;
     save();
     notifyListeners();
   }

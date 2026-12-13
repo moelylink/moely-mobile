@@ -6,6 +6,7 @@ import '../models/image_item.dart';
 import '../services/user_agent_service.dart';
 import '../services/settings_service.dart';
 import '../views/image_detail_screen.dart';
+import '../utils/interactive_swipe_route.dart';
 import 'smooth_aspect_ratio_image.dart';
 
 class MoelyImageCard extends StatelessWidget {
@@ -47,7 +48,7 @@ class MoelyImageCard extends StatelessWidget {
                 () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
+                    InteractiveSwipePageRoute(
                       builder: (context) => ImageDetailScreen(
                         image: image,
                         heroPrefix: heroPrefix,

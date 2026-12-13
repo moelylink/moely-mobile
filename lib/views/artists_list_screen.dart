@@ -5,6 +5,7 @@ import '../models/artist_item.dart';
 import '../services/html_parser_service.dart';
 import '../services/user_agent_service.dart';
 import 'artist_profile_screen.dart';
+import '../utils/interactive_swipe_route.dart';
 import '../widgets/platform_avatar_badge.dart';
 import '../widgets/moely_error_widget.dart';
 import '../widgets/moely_refresh_indicator.dart';
@@ -433,7 +434,8 @@ class _ArtistsListScreenState extends State<ArtistsListScreen> {
         onTap: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
+            InteractiveSwipePageRoute(
+              enableSwipeBackGesture: true,
               builder: (context) => ArtistProfileScreen(
                 artistUid: artist.uid,
                 artistName: artist.name,

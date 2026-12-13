@@ -7,6 +7,7 @@ import '../utils/app_image_cache_manager.dart';
 import '../utils/history_helper.dart';
 import '../utils/toast_helper.dart';
 import 'image_detail_screen.dart';
+import '../utils/interactive_swipe_route.dart';
 import '../models/image_item.dart';
 import '../services/user_agent_service.dart';
 import '../services/url_handler_service.dart';
@@ -128,7 +129,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen> {
 
     Navigator.push(
       context,
-      MaterialPageRoute(
+      InteractiveSwipePageRoute(
         builder: (context) => ImageDetailScreen(image: moelyImage),
       ),
     ).then((_) => _loadHistory()); // Reload history on back

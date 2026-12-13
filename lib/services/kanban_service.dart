@@ -143,7 +143,8 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
   int get currentBowlFeed => _currentBowlFeed;
   int get speedCardCount => _speedCardCount;
   int get doubleFeedCardCount => _doubleFeedCardCount;
-  double get collectedStars => double.parse(_collectedStars.toStringAsFixed(1));
+  double get collectedStars => (_collectedStars * 10).floor() / 10;
+  String get starBalanceText => collectedStars.toStringAsFixed(1);
   Map<String, int> get gourmetInventory => Map.unmodifiable(_gourmetInventory);
   int get totalGourmetCount =>
       _gourmetInventory.values.fold(0, (sum, count) => sum + count);
@@ -258,7 +259,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
         'level': _level,
         'exp': _exp,
         'feedStock': _feedStock,
-        'collectedStars': collectedStars.toStringAsFixed(1),
+        'collectedStars': starBalanceText,
       });
     } on PlatformException catch (e) {
       debugPrint('Failed to sync pet status to native widget: ${e.message}');
@@ -331,6 +332,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     _retry?.cancel();
     _activityTimer?.cancel();
     _owner = user;
+    _publishedGallery = null;
     _read = null;
     _lastRead = null;
     _store = null;
@@ -424,7 +426,9 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     if (WidgetService.isPlatformAndroid) {
       if (_publishedGallery != _isCustomGalleryUnlocked) {
         _publishedGallery = _isCustomGalleryUnlocked;
-        unawaited(WidgetService.setPremiumUnlocked(_isCustomGalleryUnlocked));
+        unawaited(
+          WidgetService.setPremiumUnlocked(_isCustomGalleryUnlocked, _owner),
+        );
       }
       unawaited(_syncToNativeWidget());
     }
@@ -526,7 +530,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     _status = data == null ? ManorStatus.notFound : ManorStatus.loaded;
     _warning = null;
     _lastRead = nowTime;
-    if (data == null) {
+    if (data == null && _cache != null) {
       _restoreActivity({});
       _pending.removeWhere((a) => a.type != 'wallpaper');
     }
@@ -581,6 +585,13 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
         throw StateError('Missing manor');
       _assets(data);
       final code = res['status'];
+      if (op.type == 'wallpaper' && res['reward_day'] == _day) {
+        _resetDay();
+        _dailyWallpaperRewards = math.max(
+          _dailyWallpaperRewards,
+          (res['reward_count'] as num).toInt(),
+        );
+      }
       if (code == 'conflict' && attempt == 0 && op.type != 'select_skin')
         continue;
       if (code == 'ok') {
@@ -735,21 +746,22 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
         _currentBubbleText = '吃饱啦！成长经验已到账~';
       case 'study':
       case 'sleep':
+        final tenths = res['earned_tenths'] as int?;
+        final gained = tenths == null ? null : (tenths / 10).toStringAsFixed(1);
+        _currentBubbleText = gained == null
+            ? '活动收益已结算'
+            : tenths == 0
+            ? '学习进度已保存，再学一步就能获得 0.1 颗星星！'
+            : '收获了 $gained 颗星星 ⭐！';
+        // Old offline queues can still contain already-switched activities.
         if (op.payload['switched'] != true) {
           _stateStartTime = DateTime.parse(op.payload['until']);
-          final earned = res['steps'] * (op.type == 'study' ? 0.05 : 0.1);
-          _currentBubbleText =
-              '收获了 ${earned.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')} 颗星星 ⭐！';
           if (op.type == 'study' && _feedStock < 5) {
             _idle(at);
             _currentBubbleText = '饲料不足，萌哩暂停了学习模式~';
           } else if (op.payload['wake'] != null) {
             _idle(DateTime.parse(op.payload['wake']));
           }
-        } else {
-          final earned = res['steps'] * (op.type == 'study' ? 0.05 : 0.1);
-          _currentBubbleText =
-              '收获了 ${earned.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')} 颗星星 ⭐！';
         }
       case 'speed':
         if (_currentState == KanbanState.eating) {
@@ -788,7 +800,6 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     ManorData? result;
     await _guard(epoch, () async {
-      if (next != null) await _readCloud(epoch);
       if (epoch != _epoch || status != ManorStatus.loaded) return;
       await _settle(epoch);
       if (epoch != _epoch || status != ManorStatus.loaded) return;
@@ -834,71 +845,10 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     return result;
   }
 
-  Future<bool> updateState(KanbanState next) async {
-    if (_busy || _owner.isEmpty) return false;
-    if (_status != ManorStatus.loaded) {
-      _warning = _status == ManorStatus.offline ? _offline : '请先进入小屋领取初始伙伴';
-      notifyListeners();
-      return false;
-    }
-    if (_currentState == KanbanState.eating || next == KanbanState.eating) {
-      return false;
-    }
-    if (next == KanbanState.studying && _feedStock < 5) return false;
-    if (next == KanbanState.sleeping && !isSleepTime) return false;
+  // Share the serial settlement path with timer ticks and foreground refreshes.
+  Future<bool> updateState(KanbanState next) async =>
+      await _act('state', next: next) != null;
 
-    final epoch = _epoch;
-    _warning = null;
-
-    if (_currentState != next) {
-      // Queue any elapsed steps from the previous study/sleep session before switching
-      if (_currentState == KanbanState.studying ||
-          _currentState == KanbanState.sleeping) {
-        final now = nowTime;
-        final sleep = _currentState == KanbanState.sleeping;
-        final wake = sleep ? _wake : null;
-        final done = wake != null && !now.isBefore(wake);
-        final end = done ? wake : now;
-        final step = (_stepSeconds * 1e6).ceil();
-        final steps = math.min(
-          10000,
-          end.difference(_stateStartTime!).inMicroseconds ~/ step,
-        );
-        if (steps > 0) {
-          _pending.add(
-            ManorAction(
-              sleep ? 'sleep' : 'study',
-              payload: {
-                'steps': steps,
-                'until': _stateStartTime!
-                    .add(Duration(microseconds: steps * step))
-                    .toIso8601String(),
-                'switched': true,
-              },
-            ),
-          );
-        }
-      }
-
-      _currentState = next;
-      _stateStartTime = nowTime;
-      _currentBubbleText = switch (next) {
-        KanbanState.studying => '开始认真学习，努力赚取星星！',
-        KanbanState.sleeping => '萌哩钻进被窝，晚安~',
-        _ => '萌哩来到客厅休息玩耍啦！',
-      };
-      // Update UI immediately without waiting for disk/network I/O
-      notifyListeners();
-    }
-
-    await _guard(epoch, () async {
-      await _save();
-      if (_pending.isNotEmpty && _status == ManorStatus.loaded) {
-        await _drain(epoch);
-      }
-    });
-    return epoch == _epoch;
-  }
   Future<bool> claimDailyFeed() async => await _act('daily') != null;
   Future<bool> feedMascot() async => await _act('feed') != null;
   Future<bool> useSpeedCard() async => await _act('speed') != null;
@@ -923,9 +873,7 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     final ids = rawItems != null
         ? rawItems.map((e) => e.toString()).toList()
         : (res['item'] != null ? [res['item'].toString()] : <String>[]);
-    return ids
-        .map((id) => allGourmets.firstWhere((g) => g.id == id))
-        .toList();
+    return ids.map((id) => allGourmets.firstWhere((g) => g.id == id)).toList();
   }
 
   Future<ManorData?> spinLuckyWheel() async {
@@ -940,7 +888,9 @@ class KanbanService extends ChangeNotifier with WidgetsBindingObserver {
     final op = ManorAction('wallpaper', id: id);
     await _queue.run(() async {
       if (owner != _owner || _store == null) {
-        await (await ManorStore.open(owner)).addReward(op);
+        await (await ManorStore.open(
+          owner,
+        )).addReward(op, day: _day, limit: dailyWallpaperRewardLimit);
         return;
       }
       if (_pending.any((a) => a.id == id)) return;

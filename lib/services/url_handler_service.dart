@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:app_links/app_links.dart';
@@ -20,7 +19,8 @@ import '../views/artist_profile_screen.dart';
 import 'settings_service.dart';
 import 'auth_service.dart';
 import '../utils/toast_helper.dart';
-import '../utils/cache_helper.dart';
+import '../utils/favorites_cache.dart';
+import '../utils/interactive_swipe_route.dart';
 
 class UrlHandlerService {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -375,6 +375,8 @@ class UrlHandlerService {
     if (path.startsWith('/widget/gallery/click')) {
       final widgetIdStr = queryParams['widgetId'];
       final widgetId = int.tryParse(widgetIdStr ?? '');
+      final owner = queryParams['owner'];
+      if (owner != null && owner != AuthService.instance.userId) return true;
       final imageUrl = queryParams['image'];
       if (imageUrl != null && imageUrl.isNotEmpty) {
         _handleGalleryWidgetClick(navContext, widgetId, imageUrl);
@@ -402,7 +404,7 @@ class UrlHandlerService {
       final id = imgMatch.group(1)!;
       Navigator.push(
         navContext,
-        MaterialPageRoute(
+        InteractiveSwipePageRoute(
           builder: (context) => ImageDetailScreen(
             image: MoelyImage(
               id: id,
@@ -497,7 +499,8 @@ class UrlHandlerService {
       final artistUid = Uri.decodeComponent(artistMatch.group(1)!);
       Navigator.push(
         navContext,
-        MaterialPageRoute(
+        InteractiveSwipePageRoute(
+          enableSwipeBackGesture: true,
           builder: (context) => ArtistProfileScreen(
             artistUid: artistUid,
             artistName: artistUid,
@@ -530,19 +533,17 @@ class UrlHandlerService {
   }
 
   static Future<void> _handleGalleryWidgetClick(BuildContext context, int? widgetId, String imageUrl) async {
-    // 1. Try to find the image in favorites.json to show full detail screen if it's from favorites
+    final owner = AuthService.instance.userId;
     try {
-      final favDir = await CacheHelper.getFavoritesCacheDir();
-      final jsonFile = File('${favDir.path}/favorites.json');
-      if (jsonFile.existsSync()) {
-        final content = await jsonFile.readAsString();
-        final List<dynamic> bookmarks = json.decode(content) as List<dynamic>;
-        
+      if (owner.isNotEmpty) {
+        final cache = await FavoritesCache.open(owner);
+        final bookmarks = await cache.read() ?? [];
+        if (!context.mounted || owner != AuthService.instance.userId) return;
         dynamic matchedItem;
         for (final item in bookmarks) {
           final id = item['id'].toString();
           final itemImage = item['image'].toString();
-          if (itemImage == imageUrl || imageUrl.contains('/favorites/images/$id.jpg')) {
+          if (itemImage == imageUrl || cache.image(id).path == imageUrl) {
             matchedItem = item;
             break;
           }
@@ -572,7 +573,7 @@ class UrlHandlerService {
           if (context.mounted) {
             Navigator.push(
               context,
-              MaterialPageRoute(
+              InteractiveSwipePageRoute(
                 builder: (context) => ImageDetailScreen(image: imageItem),
               ),
             );
@@ -584,6 +585,9 @@ class UrlHandlerService {
       debugPrint('Error looking up bookmark for widget click: $e');
     }
 
+    if (owner != AuthService.instance.userId ||
+        imageUrl.contains('/favorites_cache/') ||
+        imageUrl.contains('/favorites/images/')) return;
     // 2. Fallback: If not in favorites (e.g. a local image), show a simple full-screen image viewer
     if (context.mounted) {
       Navigator.push(
